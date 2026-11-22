@@ -38,7 +38,7 @@ function defaults(): AppState {
     lastBonus: '',
     view: 'cal',
     rhythm: 'classic',
-    style: 'pomodoro',
+    style: 'timer',
     plain: 30,
     breakMin: 5,
     timerId: '',
@@ -432,7 +432,8 @@ export function sanitize(raw: unknown): AppState {
     lastBonus: DATE.test(str(raw.lastBonus, 10)) ? str(raw.lastBonus, 10) : '',
     view: raw.view === 'grid' ? 'grid' : 'cal',
     rhythm: raw.rhythm === 'gentle' || raw.rhythm === 'custom' ? raw.rhythm : 'classic',
-    style: raw.style === 'timer' || raw.style === 'habit' || raw.style === 'flow' ? raw.style : 'pomodoro',
+    /* The Timer is the default; Flowtime (counting up) became its ↑ Count up in 0.2.0. */
+    style: raw.style === 'pomodoro' || raw.style === 'habit' ? raw.style : 'timer',
     plain: int(raw.plain, 1, 180, 30),
     breakMin: int(raw.breakMin, 1, 60, 5),
     timerId: timers.some((t) => t.id === timerId) ? timerId : '',

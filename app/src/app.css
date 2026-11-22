@@ -27,15 +27,6 @@
   --line:#9a97b4; --leaf:#d5d2e6; --petal:#f6f5fa;
   --g0:#e3e1ec; --g1:#cfcbe2; --g2:#a7a1c8; --g3:#746ea0;
 }
-:root[data-skin="mosaic"]{
-  --bg:linear-gradient(90deg,#e7d3d8 0 22%,transparent 22%),linear-gradient(180deg,transparent 0 62%,#d6dde8 62%),linear-gradient(270deg,#dfe6d6 0 14%,transparent 14%),#f4f2f1;
-  --card:#fdfcfbdd; --card-solid:#fdfcfb;
-  --ink:#30303c; --ink-soft:#5a596c; --rule:#dcd8d8;
-  --accent:#4e6e95; --accent-ink:#ffffff; --accent-soft:#dde6f0;
-  --mark:#9a4f67;
-  --line:#8b8c9c; --leaf:#d5e2cf; --petal:#fdf3f5;
-  --g0:#e9e6e6; --g1:#d3dfec; --g2:#9db6d2; --g3:#5f7fa6;
-}
 :root[data-skin="night"]{
   color-scheme:dark;
   --bg:radial-gradient(900px 600px at 10% 0%,#22302a 0%,transparent 65%),radial-gradient(700px 600px at 100% 60%,#272338 0%,transparent 70%),#15171b;
@@ -544,3 +535,8 @@ input.switch:disabled{opacity:.5;cursor:default}
 .newer img{border-radius:50%;object-fit:cover;background:var(--accent-soft,#dcebe3);flex:none}
 .newer p{flex:1;margin:0;display:grid;gap:2px}
 .newer small{font-size:.82rem}
+
+/* Settings: Dark mode at the top, and the link to the themes in the Garden */
+.darkSeg{margin-top:6px}
+.themesLink{align-self:flex-start;margin-top:4px;min-height:40px;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:700}
+#gThemes{scroll-margin-top:90px}

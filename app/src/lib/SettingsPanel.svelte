@@ -23,6 +23,8 @@
 
   /* Pages inside Settings. The rows at the bottom open them; "‹ Settings" comes back. */
   type Sub = '' | 'trash' | 'storage' | 'labs' | 'icon' | 'sync';
+  /* Settings' Dark mode row links to the themes, which live in the Garden. */
+  let { ongarden }: { ongarden?: () => void } = $props();
   let sub = $state<Sub>('');
   /* Tapping Settings at the top while on one of its pages comes back to the list. */
   let taps = homeTaps.settings;
@@ -119,6 +121,16 @@
   <h2>Settings</h2>
 
   <div class="set">
+    <span class="lab" id="darkSet">Dark mode</span>
+    <div class="seg darkSeg" role="group" aria-labelledby="darkSet">
+      <button type="button" aria-pressed={S.dark === 'auto'} onclick={() => { S.dark = 'auto'; save(); }}>Follow {onPhone() ? 'phone' : 'device'}</button>
+      <button type="button" aria-pressed={S.dark === 'light'} onclick={() => { S.dark = 'light'; save(); }}>Light</button>
+      <button type="button" aria-pressed={S.dark === 'dark'} onclick={() => { S.dark = 'dark'; save(); }}>Dark</button>
+    </div>
+    <button type="button" class="linkBtn themesLink" onclick={() => ongarden?.()}>Themes in the Garden ›</button>
+  </div>
+
+  <div class="set">
     <h3>How you focus</h3>
     <label class="f" for="style">Timer style
       <select id="style" value={S.style} disabled={midSession} onchange={(e) => setStyle(e.currentTarget.value as Style)}>
@@ -127,7 +139,7 @@
     </label>
     <p class="sub">{STYLES.find((x) => x.id === S.style)?.about}</p>
     {#if midSession}<p class="sub msg">Finish or reset the session on the Timer screen to change this.</p>{/if}
-    {#if S.style !== 'pomodoro' && S.style !== 'flow'}
+    {#if S.style !== 'pomodoro'}
       <label class="f inline" for="breakMin">Breaks last
         <input type="number" id="breakMin" min="1" max="60" inputmode="numeric" bind:value={S.breakMin} onchange={() => { S.breakMin = Math.max(1, Math.min(60, Math.round(S.breakMin) || 5)); save(); }} /> min
       </label>

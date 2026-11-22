@@ -3,7 +3,7 @@ import type { Timbre } from './audio';
 export type Mode = 'focus' | 'short' | 'long';
 export type Rhythm = 'classic' | 'gentle' | 'custom';
 /** How a focus session is timed. See STYLES in styles.ts for what each one means. */
-export type Style = 'pomodoro' | 'timer' | 'habit' | 'flow';
+export type Style = 'pomodoro' | 'timer' | 'habit';
 
 export interface Habit {
   id: string;

@@ -2,7 +2,7 @@
   import { S, exportBackup, parseBackup, restoreBackup } from './store.svelte';
   import { setMode } from './timer.svelte';
   import { copyText, fileWays, saveFile, sendFile, showSaved, onDesktopApp } from './native';
-  import { packBackup, mediaSize, readBackupFile, restoreMedia, sizeText } from './share';
+  import { packBackup, mediaSize, videoSize, readBackupFile, restoreMedia, sizeText, BACKUP_MEDIA_MAX } from './share';
   import type { AppState } from './types';
 
   /*
@@ -11,14 +11,30 @@
    * Restoring always goes through sanitize() and share.ts, so a damaged or tampered backup cannot break the app.
    */
   const ways = fileWays();
-  const hasMedia = $derived(S.mine.companions.length + S.mine.sounds.length > 0);
+  const photos = $derived(S.notes.reduce((k, n) => k + n.media.filter((m) => m.k === 'p').length, 0));
+  const hasMedia = $derived(S.mine.companions.length + S.mine.sounds.length + photos > 0);
   let withMedia = $state(true);
   let size = $state(0);
-  /* The size follows what has been added, edited or deleted since the app opened. */
+  /* Notes' videos: off unless ticked, and only offered when they fit in one backup file. */
+  let withVideos = $state(false);
+  let videos = $state({ n: 0, bytes: 0 });
+  const videosFit = $derived(videos.bytes + (withMedia ? size : 0) <= BACKUP_MEDIA_MAX);
+  /* The sizes follow what has been added, edited or deleted since the app opened. */
   $effect(() => {
     void $state.snapshot(S.mine);
+    void S.notes.length;
     mediaSize().then((n) => (size = n)).catch(() => {});
+    videoSize().then((v) => (videos = v)).catch(() => {});
   });
+  const added = $derived(
+    [
+      S.mine.companions.length ? `${S.mine.companions.length} ${S.mine.companions.length === 1 ? 'companion' : 'companions'}` : '',
+      S.mine.sounds.length ? `${S.mine.sounds.length} ${S.mine.sounds.length === 1 ? 'sound' : 'sounds'}` : '',
+      photos ? `${photos} ${photos === 1 ? 'photo' : 'photos'}` : ''
+    ]
+      .filter(Boolean)
+      .join(', ')
+  );
 
   let msg = $state('');
   let busy = $state(false);
@@ -29,7 +45,7 @@
     msg = 'Getting the backup ready…';
     saved = false;
     try {
-      const b = await packBackup(hasMedia && withMedia);
+      const b = await packBackup(hasMedia && withMedia, videos.n > 0 && withVideos && videosFit);
       if (how === 'send') msg = sendFile(b.file, b.text) ? '' : "Couldn't open the share menu. Try Save to files.";
       else {
         const where = await saveFile(b.file, b.text);
@@ -91,7 +107,13 @@
     {#if hasMedia}
       <label class="c" for="withMedia">
         <input type="checkbox" id="withMedia" bind:checked={withMedia} />
-        <span>Include pictures and sounds you added<small>{S.mine.companions.length} {S.mine.companions.length === 1 ? 'companion' : 'companions'}, {S.mine.sounds.length} {S.mine.sounds.length === 1 ? 'sound' : 'sounds'}{size ? ' · ' + sizeText(size) : ''}</small></span>
+        <span>Include pictures and sounds you added<small>{added}{size ? ' · ' + sizeText(size) : ''}</small></span>
+      </label>
+    {/if}
+    {#if videos.n}
+      <label class="c" for="withVideos" style:opacity={videosFit ? null : 0.55}>
+        <input type="checkbox" id="withVideos" bind:checked={withVideos} disabled={!videosFit} />
+        <span>Include videos from notes<small>{videos.n} {videos.n === 1 ? 'video' : 'videos'} · {sizeText(videos.bytes)}{videosFit ? '. Makes the file much bigger.' : ': too big for one file. Sync copies them to your other device.'}</small></span>
       </label>
     {/if}
     <div class="row">

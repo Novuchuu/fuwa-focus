@@ -130,7 +130,7 @@ describe('versions', () => {
     expect(versionState(p('0.2.5', 2, true), me)).toBe('newer');
     expect(versionState(p('0.2.5', 2, false), me)).toBe('');
     expect(versionState(p('0.2.0', 2, true), me)).toBe('');
-    expect(versionState(p('', 0), me)).toBe('', 'never reached yet');
+    expect(versionState(p('', 0), me)).toBe(''); // never reached yet
   });
 
   it('a different data format exchanges nothing and shows no error', async () => {

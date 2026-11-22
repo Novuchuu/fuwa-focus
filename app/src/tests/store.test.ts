@@ -225,10 +225,11 @@ describe('companion choices', () => {
 });
 
 describe('timer style', () => {
-  it('defaults to Pomodoro and cleans odd values', () => {
-    expect(sanitize({})).toMatchObject({ style: 'pomodoro', plain: 30, breakMin: 5 });
-    expect(sanitize({ style: 'flow', plain: 999, breakMin: 0 })).toMatchObject({ style: 'flow', plain: 180, breakMin: 1 });
-    expect(sanitize({ style: 'nonsense' }).style).toBe('pomodoro');
+  it('defaults to the Timer and cleans odd values', () => {
+    expect(sanitize({})).toMatchObject({ style: 'timer', plain: 30, breakMin: 5 });
+    expect(sanitize({ style: 'pomodoro' }).style).toBe('pomodoro');
+    expect(sanitize({ style: 'flow', plain: 999, breakMin: 0 })).toMatchObject({ style: 'timer', plain: 180, breakMin: 1 });
+    expect(sanitize({ style: 'nonsense' }).style).toBe('timer');
   });
 });
 

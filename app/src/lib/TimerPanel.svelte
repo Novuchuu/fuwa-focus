@@ -27,8 +27,8 @@
   const habitHint = $derived.by(() => {
     void calendar.day;
     const h = S.habits.find((x) => x.id === S.link);
-    if (!h) return 'Pick a habit above and the timer takes its minutes. Until then it uses your simple timer length, ' + S.plain + ' min.';
-    if (h.mins <= 0) return '"' + h.name + '" has no minutes set, so this uses your simple timer length, ' + S.plain + ' min. Add minutes under Habits, Edit.';
+    if (!h) return 'Pick a habit above and the timer takes its minutes. Until then it uses your timer length, ' + S.plain + ' min.';
+    if (h.mins <= 0) return '"' + h.name + '" has no minutes set, so this uses your timer length, ' + S.plain + ' min. Add minutes under Habits, Edit.';
     const left = h.mins - minutesOn(h, calendar.day);
     return left > 0
       ? '"' + h.name + '" asks for ' + h.mins + ' min a day. ' + (left === h.mins ? 'One session covers it.' : left + ' min to go today.')

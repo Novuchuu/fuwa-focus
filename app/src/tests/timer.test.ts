@@ -277,17 +277,16 @@ describe('other ways to time a session', () => {
     expect(focusLength()).toBe(30);
   });
 
-  it('flowtime: counts up, ends when told, and sizes the break to the work', () => {
-    setStyle('flow');
-    expect(shown()).toBe(0);
-    toggle();
+  it('counting up: ends when told, and sizes the break to the work (what Flowtime used to do)', () => {
+    setStyle('timer');
+    startCountUp();
     sleep(42);
     expect(shown()).toBe(42 * 60);
     expect(titleText()).toBe('42:00 Focus · Fuwa Focus');
     finishNow();
     expect(S.log['2026-11-11']).toEqual({ min: 42, n: 1 });
     expect(T.offer).toBe(8);
-    expect(shown()).toBe(0);
+    expect(shown()).toBe(30 * 60);
     startBreak();
     expect(Math.round(T.left)).toBe(8 * 60);
   });
@@ -335,7 +334,7 @@ describe('other ways to time a session', () => {
   });
 
   it('going back to Pomodoro restores its rhythm and automatic break', () => {
-    setStyle('flow');
+    setStyle('timer');
     setStyle('pomodoro');
     expect(S.dur).toEqual({ focus: 25, short: 5, long: 15 });
     toggle();

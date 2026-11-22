@@ -3,7 +3,8 @@
   import { S, save } from './store.svelte';
   import { newHabit } from './habits';
   import { COMPANIONS, faceSrc, poseSrc } from './looks';
-  import { T, toggle, focusLength } from './timer.svelte';
+  import { T, toggle, focusLength, setStyle } from './timer.svelte';
+  import type { Style } from './types';
   import Backup from './Backup.svelte';
 
   /*
@@ -26,6 +27,22 @@
   let other = $state(false);
   let days = $state(3);
   let mins = $state<number | null>(25);
+  /* How sessions are timed (Settings > How you focus). The Timer comes first. */
+  let style = $state<Style>(S.style);
+  const STYLE_PICK: [Style, string][] = [
+    ['timer', 'Timer'],
+    ['pomodoro', 'Pomodoro'],
+    ['habit', 'Habit length']
+  ];
+  const styleAbout = $derived(
+    style === 'timer'
+      ? 'Pick a length, or count up. Breaks when you want them.'
+      : style === 'pomodoro'
+        ? '25 minutes, then a 5-minute break. A longer one every fourth.'
+        : habit.trim() && mins
+          ? `As long as ${habit.trim()} asks for: ${mins} minutes.`
+          : 'As long as each habit asks for.'
+  );
   const STEPS = 5;
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const companion = $derived(COMPANIONS.find((c) => c.id === look) ?? COMPANIONS[0]);
@@ -44,6 +61,7 @@
       S.habits.push(made);
       S.link = made.id;
     }
+    if (S.style !== style) setStyle(style);
     S.onboarded = true;
     save();
     if (startNow && !T.running && !T.began && T.mode === 'focus') toggle();
@@ -156,6 +174,15 @@
           <img src={poseSrc(look, 'cheer')} alt="" width="64" height="64" />
           <p>Here's how we'll do it together.</p>
         </div>
+        <div class="stylePick">
+          <b class="lab" id="obStyle">How you'll focus</b>
+          <div class="seg" role="group" aria-labelledby="obStyle">
+            {#each STYLE_PICK as [id, label] (id)}
+              <button type="button" aria-pressed={style === id} onclick={() => (style = id)}>{label}</button>
+            {/each}
+          </div>
+          <p class="sub small">{styleAbout}</p>
+        </div>
         <ul class="how">
           <li><span class="ic t" aria-hidden="true">⏱</span><span><b>Press start</b><small>I'll sit with you until the time is up. Put your phone face down if you like.</small></span></li>
           <li><span class="ic p" aria-hidden="true">✿</span><span><b>Earn petals</b><small>Every minute becomes a petal for your garden. Just for fun, no pressure.</small></span></li>
@@ -235,4 +262,7 @@
   .ready{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
   .ready img{width:200px;height:200px;object-fit:contain;border-radius:28px;box-shadow:0 10px 28px rgba(44,43,54,.12)}
   .ready p{margin:0;line-height:1.6}
+  .stylePick{display:grid;gap:8px}
+  .stylePick p{margin:0}
+  .stylePick .seg button{min-height:42px}
 </style>

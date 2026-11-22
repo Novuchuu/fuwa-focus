@@ -30,6 +30,10 @@ Written so that anyone picking this up, you or an assistant, can continue withou
   `tray-icon` feature is on for Windows only. Setting `tray` is device-only.
 - **Hidden notebooks:** `Habit.hide`; ⋯ menu in the corner of a notebook (NotebookPanel.svelte); "Hidden notebooks" view.
 - **Tapping the current tab** goes back to its first page (`nav.svelte.ts homeTaps`).
+- **Timer styles:** Flowtime removed (`styles.ts`); the Timer ('timer') is first and the default; old 'flow' becomes 'timer'.
+  Onboarding's "Here's how we'll do it together" step has a Timer / Pomodoro / Habit length switch.
+- **Dark mode** switch at the top of Settings (links to Garden → Themes, `#gThemes`). Mosaic Portrait removed.
+- **Backups:** "Include videos from notes" (`packBackup(media, videos)`, `videoSize`, restored in `restoreMedia`).
 - **Lock-screen timer:** channel `fuwa_live_2` with default importance and no sound (low-importance notifications
   are kept off many lock screens); the old channel is deleted.
 

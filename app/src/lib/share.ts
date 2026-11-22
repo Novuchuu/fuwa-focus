@@ -282,12 +282,15 @@ export async function addIncoming(inc: Incoming): Promise<string> {
 
 /* ---------- backups with pictures and sounds ---------- */
 
-/** Everything, as backup text. With `media`, the pictures and sounds people added go in too. */
-export async function packBackup(media: boolean): Promise<{ text: string; file: string; bytes: number }> {
+/**
+ * Everything, as backup text. With `media`, the pictures and sounds people added go in too (with notes' photos);
+ * with `videos`, notes' videos and their still frames as well (Backup.svelte only offers that when they fit).
+ */
+export async function packBackup(media: boolean, videos = false): Promise<{ text: string; file: string; bytes: number }> {
   const base = JSON.parse(exportBackup()) as Record<string, unknown>;
-  if (media) {
+  if (media || videos) {
     const out: Record<string, string> = {};
-    for (const c of S.mine.companions) {
+    for (const c of media ? S.mine.companions : []) {
       for (const slot of c.pics) {
         const b = await fileOf(`img:${c.id}:${slot}`);
         if (b) out[`img:${c.id}:${slot}`] = await toDataUrl(b);
@@ -302,15 +305,21 @@ export async function packBackup(media: boolean): Promise<{ text: string; file: 
           if (b) out[`img:${o.id}:${f}`] = await toDataUrl(b);
         }
     }
-    for (const x of S.mine.sounds) {
+    for (const x of media ? S.mine.sounds : []) {
       const b = await fileOf('snd:' + x.id);
       if (b) out['snd:' + x.id] = await toDataUrl(b);
     }
-    /* Notes' photos go in; videos are too big for a backup file (sync copies them between devices). */
-    for (const id of notePhotos()) {
-      const b = await fileOf(id);
-      if (b) out[id] = await toDataUrl(b);
-    }
+    /* Notes' photos go in with the rest; videos only when asked for (they can be big). */
+    if (media)
+      for (const id of notePhotos()) {
+        const b = await fileOf(id);
+        if (b) out[id] = await toDataUrl(b);
+      }
+    if (videos)
+      for (const id of noteVideos()) {
+        const b = await fileOf(id);
+        if (b) out[id] = await toDataUrl(b);
+      }
     base.media = out;
   }
   const text = JSON.stringify(base);
@@ -330,8 +339,17 @@ export async function mediaSize(): Promise<number> {
   return Math.round(n * 1.34);
 }
 
-/** The media keys of every note photo (videos stay out of backups). */
+/** The media keys of every note photo. */
 const notePhotos = (): string[] => S.notes.flatMap((n) => n.media.filter((m) => m.k === 'p').map((m) => m.id));
+/** The media keys of every note video, each followed by its still frame (id + '.p'). */
+const noteVideos = (): string[] => S.notes.flatMap((n) => n.media.filter((m) => m.k === 'v').flatMap((m) => [m.id, m.id + '.p']));
+
+/** How many note videos there are and roughly what they add to a backup (bytes, as written in the file). */
+export async function videoSize(): Promise<{ n: number; bytes: number }> {
+  let bytes = 0;
+  for (const id of noteVideos()) bytes += (await fileOf(id))?.size ?? 0;
+  return { n: noteVideos().length / 2, bytes: Math.round(bytes * 1.34) };
+}
 
 /** A backup file: its cleaned data, and its pictures and sounds (still unchecked) when it has them. */
 export function readBackupFile(text: string): { state: AppState; media: Record<string, unknown> } | null {
@@ -401,6 +419,18 @@ export async function restoreMedia(media: Record<string, unknown>): Promise<numb
       kept++;
     } catch {
       /* skipped: the note keeps its words */
+    }
+  }
+  /* Videos and their still frames, when the backup has them. */
+  for (const id of noteVideos()) {
+    const still = id.endsWith('.p');
+    const b = fromDataUrl(media[id], still ? NOTE_LIMITS.photo : NOTE_LIMITS.video);
+    if (!b || !b.type.startsWith(still ? 'image/' : 'video/')) continue;
+    try {
+      await storeMedia(id, b);
+      kept++;
+    } catch {
+      /* skipped */
     }
   }
   return kept;

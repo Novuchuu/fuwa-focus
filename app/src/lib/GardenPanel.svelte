@@ -4,7 +4,7 @@
   import { swatchOf, nightNow } from './appearance.svelte';
   import ThemeMaker from './ThemeMaker.svelte';
   import SoundFromLink from './SoundFromLink.svelte';
-  import { canDownload } from './native';
+  import { canDownload, onPhone } from './native';
   import { sizeText } from './fmt';
   import { AMBIENTS } from './sounds';
   import { LOOKS } from './looks';
@@ -195,11 +195,11 @@
       </div>
     {/if}
 
-    <h2>Themes</h2>
+    <h2 id="gThemes">Themes</h2>
     <div class="darkPick">
       <span class="lab" id="darkLab">Dark mode</span>
       <div class="seg" role="group" aria-labelledby="darkLab">
-        <button type="button" aria-pressed={S.dark === 'auto'} onclick={() => { S.dark = 'auto'; save(); }}>Follow device</button>
+        <button type="button" aria-pressed={S.dark === 'auto'} onclick={() => { S.dark = 'auto'; save(); }}>Follow {onPhone() ? 'phone' : 'device'}</button>
         <button type="button" aria-pressed={S.dark === 'light'} onclick={() => { S.dark = 'light'; save(); }}>Light</button>
         <button type="button" aria-pressed={S.dark === 'dark'} onclick={() => { S.dark = 'dark'; save(); }}>Dark</button>
       </div>

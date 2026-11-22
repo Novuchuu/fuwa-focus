@@ -63,7 +63,7 @@ export const total = (): number => S.dur[T.mode] * 60;
 export const blocked = (): boolean => S.flip && T.mode === 'focus' && !T.faceDown;
 export const counting = (): boolean => endAt !== null;
 /** Flowtime, or a simple-timer session started with Count up: no set end, the clock shows time gone by. */
-export const flowing = (): boolean => S.style === 'flow' || (T.up && S.style !== 'pomodoro');
+export const flowing = (): boolean => T.up && S.style !== 'pomodoro';
 /** Counting up shows time gone by; everything else shows time left. */
 export const countsUp = (): boolean => flowing() && T.mode === 'focus';
 /** The seconds on the clock face. */

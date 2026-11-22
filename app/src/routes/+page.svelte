@@ -227,7 +227,7 @@
         <HabitsPanel ontimer={() => (tab = 'timer')} />
         <NotebookPanel />
         <GardenPanel />
-        <SettingsPanel />
+        <SettingsPanel ongarden={() => { tab = 'shop'; setTimeout(() => document.getElementById('gThemes')?.scrollIntoView({ block: 'start' }), 60); }} />
       </div>
       <SyncSheets bind:link={pairLink} />
     {/if}

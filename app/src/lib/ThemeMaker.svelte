@@ -16,7 +16,6 @@
     { name: 'White Bouquet', bg: '#f1f2f5', card: '#fbfbfd', accent: '#4c7d67', mark: '#6b5a9c' },
     { name: 'Night Bouquet', bg: '#15171b', card: '#202329', accent: '#8cc4a8', mark: '#c0b1f0' },
     { name: 'Carnation Shadow', bg: '#eceaf2', card: '#f8f7fb', accent: '#6a6596', mark: '#55507f' },
-    { name: 'Mosaic Portrait', bg: '#f4f2f1', card: '#fdfcfb', accent: '#4e6e95', mark: '#9a4f67' },
     { name: 'Everscape Dusk', bg: '#2d1620', card: '#2d1620', accent: '#ff9466', mark: '#ffc38f' }
   ];
   let c = $state(editing ? { bg: editing.bg, card: editing.card, accent: editing.accent, mark: editing.mark } : { bg: START[0].bg, card: START[0].card, accent: START[0].accent, mark: START[0].mark });
