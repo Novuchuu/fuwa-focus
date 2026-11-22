@@ -1,0 +1,27 @@
+/**
+ * "What's new", shown once on each device the first time the app opens after an update (WhatsNew.svelte).
+ * Newest version first. Add an entry when a release has something people would want to know about; a release
+ * without an entry shows nothing. Keep each to a title and one or two short sentences.
+ */
+export interface NewsItem {
+  icon: string;
+  title: string;
+  text: string;
+}
+
+export const NEWS: { v: string; items: NewsItem[] }[] = [
+  {
+    v: '0.2.0',
+    items: [
+      { icon: '🔄', title: 'Sync knows its versions', text: "If one device is behind, it says which to update. Your phone can get the update from your PC over Wi-Fi." },
+      { icon: '📓', title: 'Hide a notebook', text: "⋯ in a notebook's corner → Hide from the shelf. It still opens, and still gets your notes." },
+      { icon: '🍅', title: 'Pomodoro dots', text: 'Four dots under the clock show where you are in the round.' },
+      { icon: '↑', title: 'Count up on the Timer', text: 'Flowtime moved here: tap ↑ Count up, and press Finish when your focus fades.' },
+      { icon: '🌙', title: 'Dark mode in Settings', text: 'Right at the top now. More themes are in the Garden.' },
+      { icon: '🎞', title: 'Videos in backups', text: 'Tick "Include videos from notes" when you make a backup.' }
+    ]
+  }
+];
+
+/** The newest version that has notes. */
+export const NEWS_VERSION = NEWS[0].v;

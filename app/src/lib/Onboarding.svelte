@@ -5,6 +5,7 @@
   import { COMPANIONS, faceSrc, poseSrc } from './looks';
   import { T, toggle, focusLength, setStyle } from './timer.svelte';
   import type { Style } from './types';
+  import { NEWS_VERSION } from './whatsNew';
   import Backup from './Backup.svelte';
 
   /*
@@ -62,6 +63,8 @@
       S.link = made.id;
     }
     if (S.style !== style) setStyle(style);
+    /* Someone new has nothing to catch up on. */
+    S.news = NEWS_VERSION;
     S.onboarded = true;
     save();
     if (startNow && !T.running && !T.began && T.mode === 'focus') toggle();

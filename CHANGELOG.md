@@ -31,6 +31,9 @@ Sync data format 2: a 0.2.0 device only syncs with 0.2.0 or newer. Update both.
 - **Dark mode** (Follow phone / Light / Dark) is now at the top of Settings too, with a link to the themes.
 - Mosaic Portrait is gone from the themes (anyone using it gets White Bouquet).
 
+### What's new
+- After an update, a few cards with your companion show what changed (once per device).
+
 ### Backups
 - **Include videos from notes:** an option in Make a backup, off unless ticked, offered when they fit in one file.
   Notes' photos now go in even when no companions or sounds were added.

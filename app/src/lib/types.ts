@@ -152,6 +152,8 @@ export interface AppState {
   onTop: boolean;
   /** Windows: closing the window keeps the app running in the tray, ready for the phone (pc.rs). */
   tray: boolean;
+  /** The version whose "What's new" this device has shown (whatsNew.ts). '' before the first. */
+  news: string;
   /** Desktop app: show the music strip when another program is playing something. */
   music: boolean;
   /** Desktop app, off unless switched on: record which programs are in front during focus sessions. */

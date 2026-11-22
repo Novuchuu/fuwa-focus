@@ -34,6 +34,7 @@ export const DEVICE_ONLY = [
   'lock',
   'onTop',
   'tray',
+  'news',
   'music',
   'track',
   'apps',

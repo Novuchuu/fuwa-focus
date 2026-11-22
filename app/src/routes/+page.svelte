@@ -13,6 +13,8 @@
   import NavIcon from '$lib/NavIcon.svelte';
   import { takeWidgetAction, takePairLink } from '$lib/native';
   import SyncSheets from '$lib/SyncSheets.svelte';
+  import WhatsNew from '$lib/WhatsNew.svelte';
+  import { NEWS_VERSION } from '$lib/whatsNew';
   import { startSyncHost, autoSyncNow, startAutoSync, sync, versionState } from '$lib/syncRun.svelte';
   import { homeTaps } from '$lib/nav.svelte';
   import { updateInfo, updateStart } from '$lib/native';
@@ -31,6 +33,9 @@
   /* PC: a paired phone has a newer data format, so this PC must update before they can sync again. */
   const newerPhone = $derived(sync.peers.find((p) => versionState(p) === 'update-me'));
   let later = $state(false);
+  /* "What's new": once per device, the first time the app opens after an update with notes (whatsNew.ts). */
+  let newsClosed = $state(false);
+  let ready = $state(false);
   let canUpdate = $state(false);
   $effect(() => {
     if (newerPhone) updateInfo().then((u) => (canUpdate = !!u));
@@ -113,6 +118,7 @@
     const begin = setTimeout(() => {
       if (other) return;
       started = true;
+      ready = true;
       stop = startTicker();
       /* Re-arm the daily reminder on every launch, in case Android dropped it. */
       if (S.remind.on) setReminder(true, S.remind.time);
@@ -230,6 +236,7 @@
         <SettingsPanel ongarden={() => { tab = 'shop'; setTimeout(() => document.getElementById('gThemes')?.scrollIntoView({ block: 'start' }), 60); }} />
       </div>
       <SyncSheets bind:link={pairLink} />
+      {#if ready && S.news !== NEWS_VERSION && !newsClosed && !pairLink}<WhatsNew onclose={() => (newsClosed = true)} />{/if}
     {/if}
   </div>
 </div>
