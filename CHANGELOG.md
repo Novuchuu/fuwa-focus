@@ -26,6 +26,8 @@ Sync data format 2: a 0.2.0 device only syncs with 0.2.0 or newer. Update both.
 - **Timer** (was "Simple timer") is now the first choice and the default for new people. Flowtime is gone: the
   Timer's ↑ Count up does the same (anyone on Flowtime moves to the Timer).
 - Onboarding asks how you'll focus: Timer, Pomodoro or Habit length.
+- Pomodoro shows where you are in the round: four dots under the clock (then ☕ for the long break) and
+  "Focus 2 of 4 · then a 5-min break".
 - **Dark mode** (Follow phone / Light / Dark) is now at the top of Settings too, with a link to the themes.
 - Mosaic Portrait is gone from the themes (anyone using it gets White Bouquet).
 

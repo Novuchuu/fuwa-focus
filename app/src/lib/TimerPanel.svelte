@@ -37,6 +37,15 @@
   /* The line above the style's controls; a style with nothing to say shows none. */
   const styleHint = $derived(S.style === 'habit' ? habitHint : (STYLES.find((x) => x.id === S.style)?.hint ?? ''));
   const toLong = $derived.by(() => (void calendar.day, void S.count, untilLongBreak()));
+  /* Pomodoro: where you are in the round of four (P1 on the design canvas). */
+  const doneInRound = $derived(T.mode === 'long' ? 4 : 4 - toLong);
+  const roundText = $derived(
+    T.mode === 'long'
+      ? 'Long break · a full round done'
+      : T.mode === 'short'
+        ? `Break · focus ${doneInRound + 1} of 4 next`
+        : `Focus ${doneInRound + 1} of 4 · then a ${toLong === 1 ? S.dur.long + '-min long' : S.dur.short + '-min'} break`
+  );
   const log = $derived(S.log[calendar.day] ?? { min: 0, n: 0 });
 
   let tName = $state('');
@@ -103,6 +112,17 @@
       <span class="dots">•••</span>
     </div>
   </div>
+  {#if pomodoro}
+    <div class="round" role="img" aria-label={roundText}>
+      <div class="roundDots" aria-hidden="true">
+        {#each [0, 1, 2, 3] as i (i)}
+          <i class:done={i < doneInRound} class:now={T.mode === 'focus' && i === doneInRound}></i>
+        {/each}
+        <span class="cup" class:now={T.mode === 'long'}>☕</span>
+      </div>
+      <span class="sub">{roundText}</span>
+    </div>
+  {/if}
 
   <Mascot />
   <NowPlaying />
@@ -193,7 +213,7 @@
           <button class="btn sm" type="button" onclick={() => (ask = '')}>Keep going</button>
         </div>
       {/if}
-      <p class="sub today">Today: {log.min} min focused, {log.n} {log.n === 1 ? 'session' : 'sessions'}{#if T.mode === 'focus' && pomodoro}{' · '}{toLong === 1 ? 'long break after this one' : 'long break in ' + toLong + ' sessions'}{/if}</p>
+      <p class="sub today">Today: {log.min} min focused, {log.n} {log.n === 1 ? 'session' : 'sessions'}</p>
       {#if S.style === 'timer' && T.mode === 'focus' && !underWay}
         <!-- Simple timer, nothing under way: start the set length, or count up with no end. -->
         <button class="btn go wide" onclick={toggle}>Start {S.plain} min</button>
@@ -222,6 +242,14 @@
 </section>
 
 <style>
+  .round{display:grid;justify-items:center;gap:6px;margin:-6px 0 2px}
+  .round .sub{font-size:.85rem}
+  .roundDots{display:flex;align-items:center;gap:8px}
+  .roundDots i{width:12px;height:12px;border-radius:99px;background:var(--rule);transition:width .3s,background .3s}
+  .roundDots i.done{background:var(--accent)}
+  .roundDots i.now{width:28px;background:var(--accent);opacity:.55}
+  .cup{margin-left:6px;font-size:1rem;opacity:.5;transition:opacity .3s}
+  .cup.now{opacity:1}
   .upNow{margin:0;display:flex;align-items:center;gap:10px;font-size:.92rem;color:var(--ink-soft)}
   .upNow span{font-family:var(--display);font-size:1.8rem;color:var(--accent);line-height:1}
 </style>
