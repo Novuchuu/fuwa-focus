@@ -5,7 +5,7 @@ the newest release is at the top.
 
 ## [0.1.0] - 2026-11-22
 
-First tagged release. Android (APK) and Windows (installer).
+First tagged release. Android (APK) and Windows (installer), plus a Nix flake for NixOS (see `NIXOS.md`).
 
 ### Focus
 - Simple timer with a slider up to 3 hours, plus a **↑ Count up** button right under Start for open-ended sessions.

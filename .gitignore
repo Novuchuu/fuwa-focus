@@ -10,3 +10,4 @@ Fuwa Focus Setup.exe
 tools/last-update-log.txt
 signing/
 *.tgz.part
+release/

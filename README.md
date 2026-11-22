@@ -4,7 +4,7 @@ A focus timer and habit tracker with a companion who reacts to your sessions.
 One codebase (`app/`) builds the Windows desktop app and the Android app.
 
 Ready-made builds (APK and Windows installer) are on the repository's **Releases** page; `CHANGELOG.md` lists what
-changed. `RELEASING.md` explains how to make a new release.
+changed. `RELEASING.md` explains how to make a new release. On NixOS, install it from this flake: see `NIXOS.md`.
 
 ## Install it on this PC
 
@@ -49,6 +49,7 @@ starts or pauses with the Space key. Your data is kept on this PC only; Settings
     CHANGELOG.md             what changed in each version
     RELEASING.md             how to make a release
     tools\bump-version.py    set the version number everywhere at once
+    flake.nix, nix\          build and install on NixOS (see NIXOS.md)
     app\                     the real app: source, tests, art. Start with app\README.md
     HANDOFF.md               where the project stands and what to do next
     index.html               the very first single-file prototype; kept for reference, not used by the app
