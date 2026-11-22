@@ -22,6 +22,8 @@ export interface Habit {
   look: string;
   /** When the habit was archived (ms), or 0 while it is in use. Archived habits keep their history but leave Today and the widgets. */
   arch: number;
+  /** When its notebook was hidden from the Notebook shelf (ms), or 0. It still opens from "Hidden notebooks" and still gets notes. */
+  hide: number;
   /** Chapters (an experimental feature): newest last. See chapters.ts. */
   ch: Chapter[];
 }
@@ -148,6 +150,8 @@ export interface AppState {
   remind: { on: boolean; time: string };
   /** Desktop app: keep the window above other windows. */
   onTop: boolean;
+  /** Windows: closing the window keeps the app running in the tray, ready for the phone (pc.rs). */
+  tray: boolean;
   /** Desktop app: show the music strip when another program is playing something. */
   music: boolean;
   /** Desktop app, off unless switched on: record which programs are in front during focus sessions. */

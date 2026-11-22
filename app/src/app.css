@@ -538,3 +538,9 @@ input.switch:disabled{opacity:.5;cursor:default}
    (Built-in companions are cut out and sit on the theme's tile instead.) */
 :root[data-dark] img[src^="blob:"]{filter:brightness(.86) contrast(.97)}
 .cutRow{align-self:stretch}
+
+/* PC: a paired phone has a newer Fuwa Focus (+page.svelte) */
+.newer{display:flex;align-items:center;gap:12px;margin:10px 12px 0;padding:12px 14px;border:1px solid var(--accent);border-radius:18px;background:var(--card)}
+.newer img{border-radius:50%;object-fit:cover;background:var(--accent-soft,#dcebe3);flex:none}
+.newer p{flex:1;margin:0;display:grid;gap:2px}
+.newer small{font-size:.82rem}

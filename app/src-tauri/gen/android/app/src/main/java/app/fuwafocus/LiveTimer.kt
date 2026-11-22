@@ -19,18 +19,28 @@ import java.util.Date
  * On Android 16 it also asks to be shown as a "Live Update": a small timer chip in the status bar.
  */
 object LiveTimer {
-  private const val CHANNEL = "fuwa_live"
+  /*
+   * The channel is "default" importance with its sound and vibration turned off, not "low": many phones (Pixels
+   * included) leave low-importance ("silent") notifications off the lock screen, which hid the timer there.
+   * A channel's importance can't change once made, so this is a new channel and the first one is removed.
+   */
+  private const val CHANNEL = "fuwa_live_2"
+  private const val OLD_CHANNEL = "fuwa_live"
   private const val ID = 4201
 
   private fun channel(ctx: Context): NotificationManager {
     val nm = ctx.getSystemService(NotificationManager::class.java)
     if (nm.getNotificationChannel(CHANNEL) == null) {
-      val ch = NotificationChannel(CHANNEL, "Timer on the lock screen", NotificationManager.IMPORTANCE_LOW).apply {
+      val ch = NotificationChannel(CHANNEL, "Timer on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply {
         description = "The running focus session or break, with Pause. Silent."
         setShowBadge(false)
+        setSound(null, null)
+        enableVibration(false)
+        enableLights(false)
         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
       }
       nm.createNotificationChannel(ch)
+      if (nm.getNotificationChannel(OLD_CHANNEL) != null) nm.deleteNotificationChannel(OLD_CHANNEL)
     }
     return nm
   }

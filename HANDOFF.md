@@ -15,6 +15,24 @@ Written so that anyone picking this up, you or an assistant, can continue withou
 
 ## Changed on 22 November 2026
 
+### Version 0.2.0 (later the same day)
+- **Sync versions** (`p2p.rs`): "hello" and the PC's "data" carry `v` (app version) and `f` (`SYNC_FORMAT`, now 2
+  because habits gained `hide`). Different formats exchange nothing: the PC answers "version", the phone's
+  `open` fails with `VERSION <v> <f> <apk>`, and both note the other's version in `peers.json` (`version`,
+  `format`, `apk`). **Bump `SYNC_FORMAT` whenever the synced data's shape changes.** The page:
+  `versionState()` in `syncRun.svelte.ts`; banner on the PC in `+page.svelte`; cards on the phone in `SyncPage.svelte`.
+- **Update from the PC:** connection mode `UPDT` sends `apk/fuwa-focus-latest.apk` in 1 MB pieces, only when
+  `apk/fuwa-focus-latest.version` (written by `build-apk.bat`) matches the PC app's version (`update.rs phone_app`).
+  The phone saves it to `cache/updates/` and `UpdateInstaller.kt` hands it to Android's installer
+  (`REQUEST_INSTALL_PACKAGES`, the existing FileProvider).
+- **Syncing more often:** `startAutoSync()` (every 3 minutes while open, and 20 s after a `save()` via `onChange`).
+- **Windows tray and autostart:** `pc.rs` (tray menu, `reg.exe` Run key with `--hidden`, close-to-tray). Tauri's
+  `tray-icon` feature is on for Windows only. Setting `tray` is device-only.
+- **Hidden notebooks:** `Habit.hide`; ⋯ menu in the corner of a notebook (NotebookPanel.svelte); "Hidden notebooks" view.
+- **Tapping the current tab** goes back to its first page (`nav.svelte.ts homeTaps`).
+- **Lock-screen timer:** channel `fuwa_live_2` with default importance and no sound (low-importance notifications
+  are kept off many lock screens); the old channel is deleted.
+
 ### Releases and version control
 - Private GitHub repo `Novuchuu/fuwa-focus`; first release `v0.1.0` with the APK and the Windows installer attached.
 - `CHANGELOG.md`, `RELEASING.md`, `tools/bump-version.py` (sets the version in package.json, package-lock.json,

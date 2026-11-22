@@ -37,7 +37,7 @@
     return d;
   });
   /* Misc is not a real habit: it wraps the per-day count of sessions that had no habit picked. */
-  const misc: Habit = $derived({ id: 'misc', name: 'Misc', color: '', goal: 0, mins: 0, days: S.misc, min: {}, look: '', arch: 0, ch: [] });
+  const misc: Habit = $derived({ id: 'misc', name: 'Misc', color: '', goal: 0, mins: 0, days: S.misc, min: {}, look: '', arch: 0, hide: 0, ch: [] });
   const hasMisc = $derived(Object.keys(S.misc).length > 0);
   const anyOpen = $derived(S.habits.some((h) => open[h.id]) || (hasMisc && !!open.misc));
 

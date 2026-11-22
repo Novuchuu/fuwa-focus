@@ -30,6 +30,8 @@ if exist "%KS%" (
   call "%BT%\apksigner.bat" sign --ks "%OUT%\debug.keystore" --ks-pass pass:android --out "%OUT%\fuwa-focus-latest.apk" "%APK%" >> "%LOG%" 2>&1
 )
 if errorlevel 1 goto fail
+rem Note which version the APK is, so the desktop app of that same version can hand it to a paired phone ("Update from the PC").
+for /f "delims=" %%v in ('node -p "require('./package.json').version"') do echo %%v> "%OUT%\fuwa-focus-latest.version"
 echo DONE> "%OUT%\build-status.txt"
 exit /b 0
 :fail

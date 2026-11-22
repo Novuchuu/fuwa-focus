@@ -545,11 +545,18 @@ export async function showSaved(): Promise<void> {
 
 /* ---------- syncing with a paired device over Wi-Fi (src-tauri/src/sync.rs, p2p.rs) ---------- */
 
-/** Another device this one is paired with. `last`: last sync (ms), 0 if never. */
+/**
+ * Another device this one is paired with. `last`: last sync (ms), 0 if never. `version` and `format`: its app
+ * version and synced-data format when last reached ('' and 0 before that). `apk` (phone): the PC can send the
+ * phone app for its version ("Update from the PC").
+ */
 export interface SyncPeer {
   id: string;
   name: string;
   last: number;
+  version: string;
+  format: number;
+  apk: boolean;
 }
 /** What the PC shows while pairing: the QR code picture (SVG), the 6 digits and how long they work. */
 export interface PairOffer {
@@ -565,10 +572,75 @@ export async function syncPeers(): Promise<SyncPeer[]> {
   if (!canSync()) return [];
   try {
     const list = await invoke<SyncPeer[]>('sync_peers');
-    return list.map((p) => ({ id: String(p.id), name: String(p.name), last: Number(p.last) || 0 }));
+    return list.map((p) => ({
+      id: String(p.id),
+      name: String(p.name),
+      last: Number(p.last) || 0,
+      version: /^[0-9A-Za-z.-]{1,24}$/.test(String(p.version ?? '')) ? String(p.version) : '',
+      format: Number(p.format) || 0,
+      apk: p.apk === true
+    }));
   } catch {
     return [];
   }
+}
+
+/** This device's app version and synced-data format (null outside the app). */
+export async function syncMe(): Promise<{ version: string; format: number } | null> {
+  if (!canSync()) return null;
+  try {
+    const m = await invoke<{ version: string; format: number }>('sync_me');
+    return { version: String(m.version), format: Number(m.format) || 1 };
+  } catch {
+    return null;
+  }
+}
+
+/** Phone: copy the phone app from the paired PC ("Update from the PC"). Returns where it was saved. Throws a message fit to show. */
+export async function syncGetUpdate(id: string, progress: (got: number, total: number) => void): Promise<string> {
+  const { listen } = await import('@tauri-apps/api/event');
+  const stop = await listen<{ got: number; total: number }>('fuwa-sync-update', (e) => progress(Number(e.payload.got) || 0, Number(e.payload.total) || 0));
+  try {
+    return await invoke<string>('sync_get_update', { id });
+  } catch (e) {
+    throw msg(e, "Couldn't get the update from the PC.");
+  } finally {
+    stop();
+  }
+}
+
+/**
+ * Android: hand the copied update to Android's installer (UpdateInstaller.kt). 'ok': Android is asking. 'allow':
+ * Android first needs "Install unknown apps" allowed for Fuwa Focus (its settings page was opened).
+ */
+export function installUpdate(path: string): 'ok' | 'allow' | 'failed' {
+  const b = (globalThis as unknown as { FuwaUpdate?: { install(p: string): string } }).FuwaUpdate;
+  if (!b || typeof b.install !== 'function') return 'failed';
+  try {
+    const r = b.install(path);
+    return r === 'ok' || r === 'allow' ? r : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/* ---------- Windows: staying ready for the phone (src-tauri/src/pc.rs) ---------- */
+
+export const onWindowsApp = (): boolean => onDesktopApp() && /Windows/i.test(navigator.userAgent);
+
+export function pcCloseToTray(on: boolean): void {
+  if (onWindowsApp()) invoke('pc_close_to_tray', { on }).catch(() => {});
+}
+export async function pcAutostart(): Promise<boolean> {
+  if (!onWindowsApp()) return false;
+  return invoke<boolean>('pc_autostart').then((x) => x === true, () => false);
+}
+export async function pcSetAutostart(on: boolean): Promise<boolean> {
+  if (!onWindowsApp()) return false;
+  return invoke<boolean>('pc_set_autostart', { on }).then((x) => x === true, () => false);
+}
+export function pcTrayStatus(text: string): void {
+  if (onWindowsApp()) invoke('pc_tray_status', { text }).catch(() => {});
 }
 
 export async function syncForget(id: string): Promise<void> {

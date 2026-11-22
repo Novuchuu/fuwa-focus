@@ -4,9 +4,13 @@
  * The phone starts every sync: it gets the PC's data, combines it with its own, sends the result, and both save
  * it. Then pictures and sounds each side is missing are copied across. The PC only answers (startSyncHost).
  *
- * A sync runs when the app opens or comes back on the phone (if "Sync on this Wi-Fi" is on), or from Sync now.
+ * With "Sync on this Wi-Fi" on, the phone syncs when the app opens or comes back, every few minutes while it's
+ * open, and shortly after something changes (startAutoSync); and always from Sync now.
+ *
+ * Versions: each sync starts with both sides' app version and data format (p2p.rs). Only the same format syncs;
+ * otherwise the Sync page says which device should update, and a phone can get the update from a PC that has it.
  */
-import { S, sanitize, saveNow } from './store.svelte';
+import { S, sanitize, saveNow, onChange } from './store.svelte';
 import { syncedPart, withSynced, merge, sameNamed, combineHabits, type SyncData } from './sync';
 import { wanted, loadMine } from './mine.svelte';
 import type { AppState } from './types';
@@ -20,6 +24,10 @@ import {
   syncCancel,
   syncReply,
   onSyncEvent,
+  syncMe,
+  syncGetUpdate,
+  installUpdate,
+  pcTrayStatus,
   type SyncPeer
 } from './native';
 
@@ -36,8 +44,35 @@ export const sync = $state({
   /** Phone: how the first sync with a device came out, shown once. */
   result: null as null | { petals: number; mine: number; theirs: number; combined: string[]; apart: string[] },
   /** Devices whose first sync is waiting for the person (it isn't done quietly in the background). */
-  waiting: [] as string[]
+  waiting: [] as string[],
+  /** This device's app version and data format. */
+  me: { version: '', format: 1 },
+  /** Phone: "Update from the PC" under way or just done. */
+  update: null as null | { id: string; got: number; total: number; step: 'copying' | 'allow' | 'error'; msg: string }
 });
+
+/** "0.10.2" > "0.9.0". Compares the dotted numbers; anything else counts as 0. */
+export function newerVersion(a: string, b: string): boolean {
+  const pa = a.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = b.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  }
+  return false;
+}
+
+/**
+ * How another device's version stands against this one's. 'update-me': it has a newer data format, so this
+ * device must update to sync. 'update-them': it has an older format and must update. 'newer': same format, a
+ * newer app it can hand over (phone, from a PC that has it). '' when nothing needs saying.
+ */
+export function versionState(p: SyncPeer, me = sync.me): 'update-me' | 'update-them' | 'newer' | '' {
+  if (!p.format || !p.version) return '';
+  if (p.format > me.format) return 'update-me';
+  if (p.format < me.format) return 'update-them';
+  if (p.apk && me.version && newerVersion(p.version, me.version)) return 'newer';
+  return '';
+}
 
 export interface CombineRow {
   name: string;
@@ -66,8 +101,39 @@ export function setAutoSync(on: boolean): void {
   }
 }
 
+let meLoaded = false;
 export async function refreshPeers(): Promise<void> {
+  if (!meLoaded) {
+    const m = await syncMe();
+    if (m) sync.me = m;
+    meLoaded = !!m;
+  }
   sync.peers = await syncPeers();
+  /* PC: the tray menu's line about the phone. */
+  if (onDesktopApp()) {
+    const last = [...sync.peers].sort((a, b) => b.last - a.last)[0];
+    if (last?.last) pcTrayStatus(`${last.name} synced at ${new Date(last.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+  }
+}
+
+/**
+ * Phone: "Update from the PC". Copies the phone app over Wi-Fi (sync.update shows how far), then hands it to
+ * Android, which asks the person and only accepts it if it is signed like this app.
+ */
+export async function updateFromPc(id: string): Promise<void> {
+  if (sync.update?.step === 'copying') return;
+  sync.update = { id, got: 0, total: 0, step: 'copying', msg: '' };
+  try {
+    const path = await syncGetUpdate(id, (got, total) => {
+      if (sync.update) Object.assign(sync.update, { got, total });
+    });
+    const r = installUpdate(path);
+    if (r === 'ok') sync.update = null;
+    else if (r === 'allow') sync.update = { id, got: 0, total: 0, step: 'allow', msg: 'Allow Fuwa Focus to install updates, then come back and tap Update again.' };
+    else throw new Error("Android didn't open the update.");
+  } catch (e) {
+    sync.update = { id, got: 0, total: 0, step: 'error', msg: (e as Error).message };
+  }
 }
 
 const snapshot = (): AppState => $state.snapshot(S) as AppState;
@@ -104,7 +170,17 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
   sync.busy = id;
   try {
     if (!(await saveNow())) throw new Error("This device couldn't save, so it didn't sync.");
-    const got = await syncOpen(id);
+    let got: Awaited<ReturnType<typeof syncOpen>>;
+    try {
+      got = await syncOpen(id);
+    } catch (e) {
+      /* Different data formats: nothing was exchanged. The Sync page shows who should update. */
+      if ((e as Error).message.startsWith('VERSION ')) {
+        sync.msg = '';
+        return 'skip';
+      }
+      throw e;
+    }
     let merged: SyncData;
     const mine = syncedPart(snapshot());
     let first: { mine: number; theirs: number; pairs: Record<string, string>; rows: { name: string; theirs: string }[] } | null = null;
@@ -161,12 +237,41 @@ export async function autoSyncNow(): Promise<void> {
   lastAuto = Date.now();
   await refreshPeers();
   for (const p of sync.peers) {
+    if (versionState(p) === 'update-me' || versionState(p) === 'update-them') continue;
     try {
       await syncWith(p.id, { quiet: true });
     } catch {
       /* not home, or the PC's app is closed: try again next time */
     }
   }
+}
+
+/**
+ * Phone, while the app is open: sync every few minutes, and about 20 seconds after a change (a session
+ * finished, a note saved) so the PC has it soon. Returns a function that stops.
+ */
+export function startAutoSync(): () => void {
+  if (!canSync() || onDesktopApp()) return () => {};
+  const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
+  const every = setInterval(() => visible() && autoSyncNow(), 3 * 60_000);
+  let soon: ReturnType<typeof setTimeout> | null = null;
+  const stopHook = onChange(() => {
+    if (!autoSync.on || !sync.peers.length) return;
+    if (soon) clearTimeout(soon);
+    soon = setTimeout(() => {
+      soon = null;
+      /* A change made right after a sync still goes over: the two-minute gap is only for the timed ones. */
+      if (visible() && !sync.busy && Date.now() - lastAuto > 30_000) {
+        lastAuto = 0;
+        autoSyncNow();
+      }
+    }, 20_000);
+  });
+  return () => {
+    clearInterval(every);
+    if (soon) clearTimeout(soon);
+    stopHook();
+  };
 }
 
 /* ---------- the PC ---------- */

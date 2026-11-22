@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { onDesktopApp, syncForget, syncOffer, syncOfferCancel, syncPair, type PairOffer } from './native';
-  import { sync, refreshPeers, syncWith, autoSync, setAutoSync } from './syncRun.svelte';
+  import { sync, refreshPeers, syncWith, autoSync, setAutoSync, versionState, updateFromPc } from './syncRun.svelte';
+  import { S } from './store.svelte';
+  import { face } from './mine.svelte';
 
   /*
    * Settings → Sync. Paired devices with Sync now (phone) or when they last synced (PC). The PC makes the
@@ -18,6 +20,18 @@
     const t = setInterval(() => (nowMs = Date.now()), 1000);
     return () => clearInterval(t);
   });
+
+  const mb = (n: number) => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0);
+  /* Phone: a PC with a newer version, newest first: it may offer the update. */
+  const ahead = $derived(pc ? [] : sync.peers.filter((p) => versionState(p) === 'update-me' || versionState(p) === 'newer'));
+  function status(p: (typeof sync.peers)[number]): string {
+    if (sync.busy === p.id) return 'Syncing…';
+    const v = versionState(p);
+    if (v === 'update-me') return 'Newer version · sync paused';
+    if (v === 'update-them') return `Has ${p.version} · waiting for it to update`;
+    if (sync.waiting.includes(p.id)) return 'First sync: tap Sync now';
+    return ago(p.last);
+  }
 
   function ago(ms: number): string {
     if (!ms) return 'Not synced yet';
@@ -110,6 +124,28 @@
     <button class="btn sm" type="button" onclick={stopPairing}>Cancel</button>
   </div>
 {:else}
+  {#each ahead as p (p.id)}
+    {@const must = versionState(p) === 'update-me'}
+    {@const u = sync.update?.id === p.id ? sync.update : null}
+    <div class="set ahead">
+      <div class="aheadHead">
+        <img src={face(S.look, 'open')} alt="" width="48" height="48" />
+        <p>
+          <b>{must ? 'Update to keep syncing' : `Fuwa Focus ${p.version} is on your PC`}</b>
+          <small class="sub">{p.name} has {p.version}, this phone has {sync.me.version}.</small>
+        </p>
+      </div>
+      {#if u?.step === 'copying'}
+        <p class="sub small">Getting it from {p.name}{u.total ? ` · ${mb(u.got)} of ${mb(u.total)} MB` : '…'}</p>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={u.total ? Math.round((u.got / u.total) * 100) : 0}><i style="width:{u.total ? (u.got / u.total) * 100 : 0}%"></i></div>
+      {:else if p.apk}
+        <button class="btn primary" type="button" disabled={!!sync.busy} onclick={() => updateFromPc(p.id)}>Update from the PC</button>
+        {#if u?.msg}<p class="sub msg" aria-live="polite">{u.msg}</p>{/if}
+      {:else}
+        <p class="sub small">Update it the same way you installed this app.</p>
+      {/if}
+    </div>
+  {/each}
   <div class="set">
     <h3>Paired devices</h3>
     {#if sync.peers.length}
@@ -117,8 +153,8 @@
         {#each sync.peers as p (p.id)}
           <div class="peer">
             <span class="ic" aria-hidden="true">{pc ? '📱' : '🖥'}</span>
-            <span class="what"><b>{p.name}</b><small class="sub">{sync.busy === p.id ? 'Syncing…' : sync.waiting.includes(p.id) ? 'First sync: tap Sync now' : ago(p.last)}</small></span>
-            {#if !pc}<button class="btn sm" type="button" disabled={!!sync.busy} onclick={() => now(p.id)}>Sync now</button>{/if}
+            <span class="what"><b>{p.name}</b><small class="sub">{status(p)}</small></span>
+            {#if !pc}<button class="btn sm" type="button" disabled={!!sync.busy || versionState(p) === 'update-me' || versionState(p) === 'update-them'} onclick={() => now(p.id)}>Sync now</button>{/if}
             {#if forgetting === p.id}
               <button class="lnk" type="button" onclick={() => forget(p.id)}>Unpair</button>
               <button class="lnk" type="button" onclick={() => (forgetting = '')}>Keep</button>
@@ -131,17 +167,18 @@
     {:else}
       <p class="sub">{pc ? 'No phone yet.' : 'No PC yet.'}</p>
     {/if}
+    {#if sync.peers.some((p) => versionState(p) === 'update-them')}<p class="sub small">Sync is paused until {pc ? 'the phone' : 'the PC'} updates. Open Fuwa Focus there to update it.</p>{/if}
     {#if msg}<p class="sub msg" aria-live="polite">{msg}</p>{/if}
     {#if pc}
       <button class="btn" type="button" onclick={startPairing}>＋ Pair a phone</button>
       {#if offerMsg}<p class="sub msg">{offerMsg}</p>{/if}
-      {#if sync.peers.length}<p class="sub">Syncs whenever the app opens on your phone.</p>{/if}
+      {#if sync.peers.length}<p class="sub">Syncs while the app is open on your phone.</p>{/if}
     {/if}
   </div>
 
   {#if !pc}
     <div class="set">
-      <label class="c top" for="autoSync"><input type="checkbox" id="autoSync" checked={autoSync.on} onchange={(e) => setAutoSync(e.currentTarget.checked)} /> <span>Sync on this Wi-Fi<small class="sub">When the app opens and the PC is on</small></span></label>
+      <label class="c top" for="autoSync"><input type="checkbox" id="autoSync" checked={autoSync.on} onchange={(e) => setAutoSync(e.currentTarget.checked)} /> <span>Sync on this Wi-Fi<small class="sub">When you open the app, and every few minutes while it's open</small></span></label>
     </div>
     <div class="set">
       <h3>Pair with a PC</h3>
@@ -220,6 +257,40 @@
     flex: 1;
     display: grid;
     min-width: 0;
+  }
+  .ahead {
+    display: grid;
+    gap: 12px;
+    border: 1px solid var(--accent);
+  }
+  .aheadHead {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .aheadHead img {
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--accent-soft);
+    flex: none;
+  }
+  .aheadHead p {
+    margin: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .bar {
+    height: 10px;
+    border-radius: 9px;
+    background: var(--rule);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    border-radius: 9px;
+    transition: width 0.2s;
   }
   .code {
     width: 8.5em;

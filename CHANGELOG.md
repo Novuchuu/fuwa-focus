@@ -3,6 +3,29 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [0.2.0] - 2026-11-22
+
+Sync data format 2: a 0.2.0 device only syncs with 0.2.0 or newer. Update both.
+
+### Sync
+- Devices tell each other their version. If one has a newer sync format, nothing is exchanged and the Sync page says
+  which one needs to update, instead of an older app quietly dropping data it doesn't know.
+- **Update from the PC:** a phone on an older version can copy the new phone app from your PC over Wi-Fi and
+  install it (Android checks it's signed with the same key). The PC shows a banner when the phone is newer.
+- With "Sync on this Wi-Fi" on, the phone also syncs every few minutes while the app is open, and about 20 seconds
+  after a change.
+- Windows: **Start with Windows** (opens quietly in the tray) and **Closing keeps it in the tray**, with a tray
+  menu that shows when the phone last synced.
+
+### Notebook
+- **Hide a notebook from the shelf:** ⋯ in the notebook's corner → Hide from the shelf. Hidden ones are under
+  "Hidden notebooks", still open, and still get notes. The same menu has Move all notes and Export.
+- Tapping Notebook (or Settings) at the top while inside it goes back to its first page.
+
+### Android
+- The timer now shows on the lock screen too (it was sent as a silent notification, which many phones keep off
+  the lock screen).
+
 ## [0.1.0] - 2026-11-22
 
 First tagged release. Android (APK) and Windows (installer), plus a Nix flake for NixOS (see `NIXOS.md`).
@@ -33,4 +56,5 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.2.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.1.0

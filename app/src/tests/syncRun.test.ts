@@ -8,6 +8,7 @@ const pc = vi.hoisted(() => ({
   sent: [] as string[],
   finished: [] as { merged: string; wanted: string[] }[],
   failSend: false,
+  version: false,
   order: [] as string[]
 }));
 
@@ -17,9 +18,11 @@ vi.mock('$lib/native', async (orig) => {
     ...real,
     canSync: () => true,
     onDesktopApp: () => false,
-    syncPeers: async () => [{ id: 'abcd', name: 'Desk', last: 0 }],
+    syncPeers: async () => [{ id: 'abcd', name: 'Desk', last: 0, version: '0.2.0', format: 2, apk: false }],
+    syncMe: async () => ({ version: '0.2.0', format: 2 }),
     syncOpen: async () => {
       pc.order.push('open');
+      if (pc.version) throw new Error('VERSION 0.3.0 3 1');
       return { data: pc.data, base: pc.base };
     },
     syncSend: async (m: string) => {
@@ -38,14 +41,14 @@ vi.mock('$lib/native', async (orig) => {
 
 const { S, sanitize } = await import('$lib/store.svelte');
 const { syncedPart } = await import('$lib/sync');
-const { syncWith, sync } = await import('$lib/syncRun.svelte');
+const { syncWith, sync, newerVersion, versionState } = await import('$lib/syncRun.svelte');
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
-  ({ id, name: id, goal: 3, color: 'sage', mins: 0, days: {}, min: {}, look: '', arch: 0, ch: [], ...extra }) as Habit;
+  ({ id, name: id, goal: 3, color: 'sage', mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [], ...extra }) as Habit;
 const pcState = (over: Partial<AppState>) => JSON.stringify(syncedPart({ ...sanitize({}), onboarded: true, ...over }));
 
 beforeEach(() => {
-  Object.assign(pc, { data: '', base: null, sent: [], finished: [], failSend: false, order: [] });
+  Object.assign(pc, { data: '', base: null, sent: [], finished: [], failSend: false, version: false, order: [] });
   Object.assign(S, sanitize({}), { onboarded: true });
 });
 
@@ -108,5 +111,45 @@ describe('a sync from the phone', () => {
     expect(S.petals).toBe(500);
     expect(sync.result).toMatchObject({ petals: 500, mine: 300, theirs: 200, combined: ['Piano'], apart: [] });
     expect(sync.waiting).toEqual([]);
+  });
+});
+
+describe('versions', () => {
+  it('compares dotted versions as numbers', () => {
+    expect(newerVersion('0.10.0', '0.9.9')).toBe(true);
+    expect(newerVersion('0.2.0', '0.2.0')).toBe(false);
+    expect(newerVersion('0.2', '0.2.1')).toBe(false);
+    expect(newerVersion('1.0.0', '0.99.99')).toBe(true);
+  });
+
+  it('says which device should update', () => {
+    const me = { version: '0.2.0', format: 2 };
+    const p = (version: string, format: number, apk = false) => ({ id: 'x', name: 'PC', last: 0, version, format, apk });
+    expect(versionState(p('0.3.0', 3), me)).toBe('update-me');
+    expect(versionState(p('0.1.0', 1), me)).toBe('update-them');
+    expect(versionState(p('0.2.5', 2, true), me)).toBe('newer');
+    expect(versionState(p('0.2.5', 2, false), me)).toBe('');
+    expect(versionState(p('0.2.0', 2, true), me)).toBe('');
+    expect(versionState(p('', 0), me)).toBe('', 'never reached yet');
+  });
+
+  it('a different data format exchanges nothing and shows no error', async () => {
+    pc.version = true;
+    S.habits = [habit('phone')];
+    expect(await syncWith('abcd')).toBe('skip');
+    expect(pc.order).toEqual(['open']);
+    expect(pc.sent).toEqual([]);
+    expect(sync.msg).toBe('');
+    expect(S.habits.map((h) => h.id)).toEqual(['phone']);
+  });
+
+  it('a hidden notebook stays hidden through a save and a sync', async () => {
+    S.habits = [habit('ear', { hide: 1700000000000 })];
+    expect(sanitize(JSON.parse(JSON.stringify(S))).habits[0].hide).toBe(1700000000000);
+    pc.data = pcState({ habits: [habit('ear')] });
+    pc.base = pcState({ habits: [habit('ear')] });
+    await syncWith('abcd');
+    expect(S.habits[0].hide).toBe(1700000000000);
+    expect(JSON.parse(pc.sent[0]).habits[0].hide).toBe(1700000000000);
   });
 });

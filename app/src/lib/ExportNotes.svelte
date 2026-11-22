@@ -4,9 +4,8 @@
   import { exportNotes, exportName, cardCount, FORMATS, type ExportBook, type ExportFormat } from './notesExport';
 
   /* "Export notes": one notebook or all of them, as Markdown, plain text or Org mode, saved, shared or copied. */
-  let { books, all, name }: { books: () => ExportBook[]; all: boolean; name: string } = $props();
+  let { books, all, name, open = $bindable(false) }: { books: () => ExportBook[]; all: boolean; name: string; open?: boolean } = $props();
 
-  let open = $state(false);
   let format = $state<ExportFormat>('md');
   let msg = $state('');
   let saved = $state(false);

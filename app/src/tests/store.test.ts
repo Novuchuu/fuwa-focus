@@ -65,7 +65,7 @@ describe('sanitize: saved data is treated as untrusted', () => {
 
 describe('backup and restore', () => {
   it('round-trips the data and leaves the live timer out', () => {
-    S.habits = [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: { '2026-11-10': 1 }, min: {}, look: '', arch: 0, ch: [] }];
+    S.habits = [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: { '2026-11-10': 1 }, min: {}, look: '', arch: 0, hide: 0, ch: [] }];
     S.petals = 77;
     const text = exportBackup();
     expect(JSON.parse(text).data.run).toBeUndefined();

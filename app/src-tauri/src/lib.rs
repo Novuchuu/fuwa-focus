@@ -3,6 +3,7 @@ use tauri::Manager;
 mod backup;
 mod files;
 mod p2p;
+mod pc;
 mod sync;
 mod mine;
 mod download;
@@ -305,9 +306,28 @@ pub fn run() {
         .setup(|app| {
             #[cfg(desktop)]
             sync::start(app.handle());
+            // Windows: the tray icon, and opening quietly there when started with Windows (pc.rs).
+            #[cfg(windows)]
+            {
+                let _ = pc::tray(app);
+                if std::env::args().any(|a| a == pc::HIDDEN_ARG) {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.hide();
+                    }
+                }
+            }
             #[cfg(mobile)]
             let _ = app;
             Ok(())
+        })
+        // Windows: with "Closing keeps it in the tray" on, closing hides the window instead of quitting.
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if pc::to_tray() {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             save_widget,
@@ -324,6 +344,11 @@ pub fn run() {
             sync::sync_send,
             sync::sync_finish,
             sync::sync_cancel,
+            sync::sync_get_update,
+            pc::pc_close_to_tray,
+            pc::pc_autostart,
+            pc::pc_set_autostart,
+            pc::pc_tray_status,
             mine_list,
             mine_get,
             mine_put,

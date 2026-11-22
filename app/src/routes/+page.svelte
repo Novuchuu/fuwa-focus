@@ -4,7 +4,7 @@
   import { S, storage, openStorage } from '$lib/store.svelte';
   import { applySkin } from '$lib/appearance.svelte';
   import { startTicker, toggle, skip, T } from '$lib/timer.svelte';
-  import { setReminder, keepOnTop, inApp } from '$lib/native';
+  import { setReminder, keepOnTop, inApp, pcCloseToTray } from '$lib/native';
   import TimerPanel from '$lib/TimerPanel.svelte';
   import HabitsPanel from '$lib/HabitsPanel.svelte';
   import GardenPanel from '$lib/GardenPanel.svelte';
@@ -13,10 +13,13 @@
   import NavIcon from '$lib/NavIcon.svelte';
   import { takeWidgetAction, takePairLink } from '$lib/native';
   import SyncSheets from '$lib/SyncSheets.svelte';
-  import { startSyncHost, autoSyncNow } from '$lib/syncRun.svelte';
+  import { startSyncHost, autoSyncNow, startAutoSync, sync, versionState } from '$lib/syncRun.svelte';
+  import { homeTaps } from '$lib/nav.svelte';
+  import { updateInfo, updateStart } from '$lib/native';
+  import { flushSave } from '$lib/store.svelte';
   import { compact } from '$lib/fmt';
   import Onboarding from '$lib/Onboarding.svelte';
-  import { pose, loadMine } from '$lib/mine.svelte';
+  import { pose, loadMine, face } from '$lib/mine.svelte';
 
   type Tab = 'timer' | 'habits' | 'notebook' | 'shop' | 'settings';
   const TABS: [Tab, string][] = [['timer', 'Timer'], ['habits', 'Habits'], ['notebook', 'Notebook'], ['shop', 'Garden'], ['settings', 'Settings']];
@@ -25,6 +28,17 @@
   let wide = $state(false);
   /* True when another window of the app is already running. Two clocks saving over each other would lose sessions, so this one stands down. */
   let other = $state(false);
+  /* PC: a paired phone has a newer data format, so this PC must update before they can sync again. */
+  const newerPhone = $derived(sync.peers.find((p) => versionState(p) === 'update-me'));
+  let later = $state(false);
+  let canUpdate = $state(false);
+  $effect(() => {
+    if (newerPhone) updateInfo().then((u) => (canUpdate = !!u));
+  });
+  async function updateNow() {
+    flushSave();
+    if (!(await updateStart())) canUpdate = false;
+  }
   /* A pairing link the phone's camera opened the app with (SyncSheets.svelte). */
   let pairLink = $state('');
   /* Coming to the front: a pairing link to show, or a quiet sync with the PC. */
@@ -103,10 +117,13 @@
       /* Re-arm the daily reminder on every launch, in case Android dropped it. */
       if (S.remind.on) setReminder(true, S.remind.time);
       if (S.onTop) keepOnTop(true);
+      pcCloseToTray(S.tray);
       widgetTap();
       arrived();
       startSyncHost().then((f) => (stopHost = f));
+      stopAuto = startAutoSync();
     }, ch ? 250 : 0);
+    let stopAuto = () => {};
     let stopHost = () => {};
     window.addEventListener('keydown', onKey);
     /* A widget tap can bring the app back from the background, too. */
@@ -126,6 +143,7 @@
       ch?.close();
       stop();
       stopHost();
+      stopAuto();
     };
   }
 
@@ -190,12 +208,20 @@
       <header>
         <nav class="tabs" aria-label="Sections">
           {#each TABS as [id, label]}
-            <button data-tab={id} aria-current={tab === id || (wide && id === 'habits' && tab === 'timer') ? 'page' : undefined} onclick={() => (tab = id)}><NavIcon name={id} /><span>{label}</span></button>
+            <button data-tab={id} aria-current={tab === id || (wide && id === 'habits' && tab === 'timer') ? 'page' : undefined} onclick={() => (tab === id ? homeTaps[id]++ : (tab = id))}><NavIcon name={id} /><span>{label}</span></button>
           {/each}
         </nav>
         <!-- Petals have their own spot after the tabs. Big numbers are shortened (1.4k); the exact number is in the label. -->
         <button class="petals" type="button" title="{S.petals.toLocaleString()} petals, earned by focusing. Opens the Garden." aria-label="{S.petals.toLocaleString()} petals. Open the Garden" onclick={() => (tab = 'shop')}><NavIcon name="petal" /><span>{compact(S.petals)}</span></button>
       </header>
+      {#if newerPhone && !later}
+        <div class="newer">
+          <img src={face(S.look, 'open')} alt="" width="44" height="44" />
+          <p><b>{newerPhone.name} has a newer Fuwa Focus ({newerPhone.version})</b><small class="sub">Update this PC to keep syncing.</small></p>
+          {#if canUpdate}<button class="btn sm primary" type="button" onclick={updateNow}>Update now</button>{/if}
+          <button class="lnk" type="button" onclick={() => (later = true)}>Later</button>
+        </div>
+      {/if}
       <div class="app">
         <TimerPanel />
         <HabitsPanel ontimer={() => (tab = 'timer')} />

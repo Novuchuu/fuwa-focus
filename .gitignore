@@ -11,3 +11,4 @@ tools/last-update-log.txt
 signing/
 *.tgz.part
 release/
+apk/*.version

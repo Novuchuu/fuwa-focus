@@ -1,6 +1,7 @@
 <script lang="ts">
   import { S, save, flushSave } from './store.svelte';
-  import { inApp, onPhone, onDesktopApp, allowNotifications, setReminder, keepOnTop, openBackups, updateInfo, updateStart, type UpdateInfo } from './native';
+  import { homeTaps } from './nav.svelte';
+  import { inApp, onPhone, onDesktopApp, onWindowsApp, allowNotifications, setReminder, keepOnTop, openBackups, updateInfo, updateStart, pcAutostart, pcSetAutostart, pcCloseToTray, type UpdateInfo } from './native';
   import { onMount } from 'svelte';
   import { CHIMES, AMBIENTS, type ChimeId } from './sounds';
   import { ambientPlaying, playChime, startAmbient, wake } from './audio';
@@ -23,6 +24,14 @@
   /* Pages inside Settings. The rows at the bottom open them; "‹ Settings" comes back. */
   type Sub = '' | 'trash' | 'storage' | 'labs' | 'icon' | 'sync';
   let sub = $state<Sub>('');
+  /* Tapping Settings at the top while on one of its pages comes back to the list. */
+  let taps = homeTaps.settings;
+  $effect(() => {
+    if (homeTaps.settings !== taps) {
+      taps = homeTaps.settings;
+      sub = '';
+    }
+  });
   const TITLES: Record<Exclude<Sub, ''>, string> = { trash: 'Recently deleted', storage: 'Storage', labs: 'Experimental features', icon: 'App icon', sync: 'Sync' };
   let top = $state<HTMLElement>();
   function open(p: Sub) {
@@ -61,7 +70,14 @@
   }
   onMount(() => {
     checkUpdates(false);
+    pcAutostart().then((on) => (autostart = on));
   });
+
+  /* Windows: starting with Windows lives in Windows' own list, not in the app's data. */
+  let autostart = $state(false);
+  async function setAutostart(on: boolean) {
+    autostart = await pcSetAutostart(on);
+  }
 
   /* The way sessions are timed can only change between sessions. */
   const midSession = $derived(T.running || T.began || T.mode !== 'focus');
@@ -121,6 +137,10 @@
   {#if onDesktopApp()}
     <div class="set">
       <h3>Window</h3>
+      {#if onWindowsApp()}
+        <label class="c top" for="autostart"><input type="checkbox" id="autostart" checked={autostart} onchange={(e) => setAutostart(e.currentTarget.checked)} /> <span>Start with Windows<small class="sub">Opens quietly in the tray, so your phone can sync any time</small></span></label>
+        <label class="c top" for="tray"><input type="checkbox" id="tray" bind:checked={S.tray} onchange={() => { save(); pcCloseToTray(S.tray); }} /> <span>Closing keeps it in the tray<small class="sub">Quit from the tray icon instead</small></span></label>
+      {/if}
       <label class="c" for="onTop"><input type="checkbox" id="onTop" bind:checked={S.onTop} onchange={() => { save(); keepOnTop(S.onTop); }} /> Keep this window on top of other windows</label>
     </div>
     <div class="set">

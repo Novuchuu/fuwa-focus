@@ -81,6 +81,9 @@ impl p2p::Host for PageHost {
     fn done(&self, id: &str, ok: bool, files: usize) {
         let _ = self.0.emit("fuwa-sync-done", json!({"id": id, "ok": ok, "files": files}));
     }
+    fn phone_app(&self) -> Option<PathBuf> {
+        crate::update::phone_app()
+    }
 }
 
 /* ---------- the PC listening ---------- */
@@ -135,11 +138,14 @@ pub fn sync_offer_cancel() {
 pub struct Me {
     id: String,
     name: String,
+    /// This app's version and the shape of its synced data (p2p::SYNC_FORMAT).
+    version: &'static str,
+    format: u64,
 }
 
 #[tauri::command(async)]
 pub fn sync_me(app: AppHandle) -> Result<Me, String> {
-    Ok(Me { id: p2p::keys(&sync_dir(&app)?)?.id(), name: pc_name() })
+    Ok(Me { id: p2p::keys(&sync_dir(&app)?)?.id(), name: pc_name(), version: p2p::APP_VERSION, format: p2p::SYNC_FORMAT })
 }
 
 #[tauri::command(async)]
@@ -229,4 +235,24 @@ pub fn sync_cancel() {
     if let Some(s) = session().lock().unwrap().take() {
         p2p::cancel(s);
     }
+}
+
+/// Phone: "Update from the PC". Copies the phone app the paired PC offers into this app's cache, sending
+/// "fuwa-sync-update" {got, total} as it arrives, and returns where it is (the page then asks Android to install it).
+#[tauri::command(async)]
+pub fn sync_get_update(app: AppHandle, id: String) -> Result<String, String> {
+    let dir = sync_dir(&app)?;
+    let out = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("updates").join("fuwa-focus.apk");
+    let _ = std::fs::remove_file(&out);
+    let a = app.clone();
+    let last = std::sync::atomic::AtomicU64::new(0);
+    p2p::get_update(&dir, &p2p::keys(&dir)?, &id, &out, |got, total| {
+        use std::sync::atomic::Ordering::Relaxed;
+        // About every 1%: enough for a smooth bar without flooding the page.
+        if got == total || got >= last.load(Relaxed) + total / 100 {
+            last.store(got, Relaxed);
+            let _ = a.emit("fuwa-sync-update", json!({"got": got, "total": total}));
+        }
+    })?;
+    Ok(out.to_string_lossy().into_owned())
 }

@@ -78,7 +78,7 @@ export function editHabit(h: Habit, name: string, goal: number, mins = h.mins, c
 
 /** A new habit, with a fresh id. `mins` is the optional minutes-per-day target as typed into a form. */
 export function newHabit(name: string, goal: number, mins: unknown, color = 'sage'): Habit {
-  return { color: isColor(color) ? color : 'sage', id: 'h' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: name.trim().slice(0, 40), goal: Math.max(1, Math.min(7, Math.round(goal) || 7)), mins: cleanMins(mins), days: {}, min: {}, look: '', arch: 0, ch: [] };
+  return { color: isColor(color) ? color : 'sage', id: 'h' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: name.trim().slice(0, 40), goal: Math.max(1, Math.min(7, Math.round(goal) || 7)), mins: cleanMins(mins), days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [] };
 }
 
 /** Habits in use (not archived), in their order. */

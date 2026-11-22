@@ -19,7 +19,7 @@ pub struct UpdateInfo {
 }
 
 /// The top project folder (the one holding `app` and `tools`), if it is still where it was at build time.
-fn project_root() -> Option<PathBuf> {
+pub(crate) fn project_root() -> Option<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?.parent()?.to_path_buf();
     root.join("tools").join("updater.ps1").is_file().then_some(root)
 }
@@ -89,4 +89,12 @@ pub fn start() -> bool {
         cmd.creation_flags(0x0800_0000);
     }
     cmd.spawn().is_ok()
+}
+
+/// The phone app this PC can hand to a paired phone ("Update from the PC", p2p.rs): `apk/fuwa-focus-latest.apk`
+/// in the project folder, but only when build-apk.bat noted that it is this same version.
+pub fn phone_app() -> Option<PathBuf> {
+    let apk = project_root()?.join("apk");
+    let version = std::fs::read_to_string(apk.join("fuwa-focus-latest.version")).ok()?;
+    (version.trim() == env!("CARGO_PKG_VERSION")).then(|| apk.join("fuwa-focus-latest.apk")).filter(|p| p.is_file())
 }

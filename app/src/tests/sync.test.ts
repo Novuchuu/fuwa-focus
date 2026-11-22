@@ -4,7 +4,7 @@ import { sanitize } from '$lib/store.svelte';
 import type { AppState, Habit, Note, Session } from '$lib/types';
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
-  ({ id, name: id, goal: 3, color: 'sage', mins: 0, days: {}, min: {}, look: '', arch: 0, ch: [], ...extra }) as Habit;
+  ({ id, name: id, goal: 3, color: 'sage', mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [], ...extra }) as Habit;
 const sess = (id: string, at: number, m = 25, h = 'h1'): Session => ({ id, h, at, m, added: false });
 
 function state(over: Partial<AppState> = {}): AppState {

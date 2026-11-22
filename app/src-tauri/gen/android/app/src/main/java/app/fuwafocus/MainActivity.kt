@@ -44,5 +44,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(ScreenAwake.Bridge(this), "FuwaScreen")
     // A scanned pairing link from the PC (PairLinks.kt).
     webView.addJavascriptInterface(PairLinks.Bridge(), "FuwaPair")
+    // "Update from the PC" (UpdateInstaller.kt): hands a copied update to Android's installer.
+    webView.addJavascriptInterface(UpdateInstaller.Bridge(this), "FuwaUpdate")
   }
 }

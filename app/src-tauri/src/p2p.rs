@@ -48,6 +48,29 @@ const MAX_MESSAGE: usize = 1 << 30;
 const CHUNK: usize = 65_000;
 const IO_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// This app's version, sent with every sync so each side knows which one could update.
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The shape of the synced data (src/lib/sync.ts). Bump it whenever that changes: devices only sync with the
+/// same format, because an older app would drop what it doesn't know about and the result is saved on both.
+/// Devices from before this existed send none, which means 1.
+/// 1: 0.1.0. 2: 0.2.0 (habits can hide their notebook: `hide`).
+pub const SYNC_FORMAT: u64 = 2;
+/// The phone app sent over Wi-Fi by "Update from the PC" is never bigger than this.
+const MAX_UPDATE: u64 = 400 << 20;
+/// What `open` fails with when the formats differ: "VERSION <their version> <their format> <1 if they offer the update>".
+pub const VERSION_ERR: &str = "VERSION";
+
+/// The version and format another device says it has (old ones say nothing: 0.1.0, format 1).
+fn their_version(h: &Value) -> (String, u64) {
+    let v = h
+        .get("v")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty() && v.len() <= 24 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
+        .unwrap_or("0.1.0")
+        .to_string();
+    (v, h.get("f").and_then(Value::as_u64).unwrap_or(1))
+}
+
 pub type Res<T> = Result<T, String>;
 fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
@@ -110,7 +133,7 @@ pub fn keys(dir: &Path) -> Res<Keys> {
 }
 
 /// A device this one is paired with.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Peer {
     pub id: String,
     pub name: String,
@@ -121,6 +144,14 @@ pub struct Peer {
     pub port: u16,
     /// Last successful sync (ms), 0 if never.
     pub last: u64,
+    /// Its app version and sync format when last heard from ("" and 0 before it was ever reached).
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub format: u64,
+    /// Phone only: the PC has the phone app for its own version and can send it ("Update from the PC").
+    #[serde(default)]
+    pub apk: bool,
 }
 
 fn peers_path(dir: &Path) -> PathBuf {
@@ -165,6 +196,19 @@ fn touch(dir: &Path, id: &str, host: Option<(String, u16)>) {
             p.port = port;
         }
         let _ = save_peers(dir, &list);
+    }
+}
+
+/// Note what version another device has (shown on the Sync page, and decides who should update).
+fn note_version(dir: &Path, id: &str, version: &str, format: u64, apk: bool) {
+    let mut list = peers(dir);
+    if let Some(p) = list.iter_mut().find(|p| p.id == id) {
+        if p.version != version || p.format != format || p.apk != apk {
+            p.version = version.to_string();
+            p.format = format;
+            p.apk = apk;
+            let _ = save_peers(dir, &list);
+        }
     }
 }
 
@@ -290,11 +334,18 @@ impl Chan {
         let (h, b) = self.recv()?;
         match h.get("t").and_then(Value::as_str) {
             Some(x) if x == t => Ok((h, b)),
-            Some("no") => Err("The other device said no.".into()),
-            Some("busy") => Err("The other device is busy. Try again in a moment.".into()),
-            Some("error") => Err(h.get("msg").and_then(Value::as_str).unwrap_or("Sync failed.").to_string()),
-            _ => Err("Unexpected reply.".into()),
+            _ => Err(reply_error(&h)),
         }
+    }
+}
+
+/// What to say when the other side answered something other than what was expected.
+fn reply_error(h: &Value) -> String {
+    match h.get("t").and_then(Value::as_str) {
+        Some("no") => "The other device said no.".into(),
+        Some("busy") => "The other device is busy. Try again in a moment.".into(),
+        Some("error") => h.get("msg").and_then(Value::as_str).unwrap_or("Sync failed.").chars().take(200).collect(),
+        _ => "Unexpected reply.".into(),
     }
 }
 
@@ -454,6 +505,11 @@ pub trait Host: Send + Sync {
     fn merged(&self, id: &str, data: String) -> bool;
     /// Sync finished (pictures and sounds may have arrived).
     fn done(&self, id: &str, ok: bool, files: usize);
+    /// The phone app this PC can hand to a paired phone ("Update from the PC"): the APK for this same version,
+    /// when this PC has one. None on most PCs.
+    fn phone_app(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// The current pairing code on the PC, while the QR code is showing.
@@ -605,17 +661,20 @@ fn serve(st: &HostState, ui: &dyn Host, keys: &Keys, mut s: TcpStream) -> Res<()
                 c.send(&json!({"t": "no"}), &[])?;
                 return Ok(());
             }
-            remember(&st.dir, Peer { id: id.clone(), name, key: hex(&c.remote), host: peer_ip, port: 0, last: 0 })?;
+            remember(&st.dir, Peer { id: id.clone(), name, key: hex(&c.remote), host: peer_ip, ..Default::default() })?;
             c.send(&json!({"t": "paired", "name": st.name, "id": keys.id()}), &[])?;
             Ok(())
         }
-        b"SYNC" => {
+        b"SYNC" | b"UPDT" => {
             let mut c = handshake(s, keys, None, false)?;
             let id = device_id(&c.remote);
             let known = peers(&st.dir).into_iter().find(|p| p.id == id && unhex(&p.key).as_deref() == Some(&c.remote[..]));
             if known.is_none() {
                 let _ = c.send(&json!({"t": "error", "msg": "This PC doesn't know your phone any more. Pair again."}), &[]);
                 return Err("unknown device".into());
+            }
+            if mode.as_slice() == b"UPDT" {
+                return send_update(ui, &mut c);
             }
             let result = host_sync(st, ui, &mut c, &id);
             ui.done(&id, result.is_ok(), *result.as_ref().unwrap_or(&0));
@@ -629,12 +688,20 @@ fn serve(st: &HostState, ui: &dyn Host, keys: &Keys, mut s: TcpStream) -> Res<()
 }
 
 fn host_sync(st: &HostState, ui: &dyn Host, c: &mut Chan, id: &str) -> Res<usize> {
-    c.expect("hello")?;
+    let (h, _) = c.expect("hello")?;
+    let (version, format) = their_version(&h);
+    note_version(&st.dir, id, &version, format, false);
+    let apk = ui.phone_app().is_some();
+    if format != SYNC_FORMAT {
+        // Different data formats: nothing is exchanged. Each side shows who needs to update.
+        c.send(&json!({"t": "version", "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk}), &[])?;
+        return Err("different version".into());
+    }
     let Some(data) = ui.begin(id) else {
         c.send(&json!({"t": "busy"}), &[])?;
         return Err("busy".into());
     };
-    c.send(&json!({"t": "data", "base": base_fp(&st.dir, id)}), data.as_bytes())?;
+    c.send(&json!({"t": "data", "base": base_fp(&st.dir, id), "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk}), data.as_bytes())?;
     let (h, merged) = c.recv()?;
     match h.get("t").and_then(Value::as_str) {
         Some("merged") => {}
@@ -659,6 +726,20 @@ fn host_sync(st: &HostState, ui: &dyn Host, c: &mut Chan, id: &str) -> Res<usize
     let got = recv_files(c, &st.media, &to_me, || crate::state::free_space(&parent))?;
     let sent = send_files(c, &st.media, &to_them)?;
     Ok(got + sent)
+}
+
+/// "Update from the PC": send the phone app in pieces. Android itself checks it's signed like the installed one.
+fn send_update(ui: &dyn Host, c: &mut Chan) -> Res<()> {
+    let Some(bytes) = ui.phone_app().and_then(|p| std::fs::read(p).ok()).filter(|b| !b.is_empty() && b.len() as u64 <= MAX_UPDATE) else {
+        c.send(&json!({"t": "error", "msg": "This PC doesn't have the phone app to share."}), &[])?;
+        return Err("no update".into());
+    };
+    c.send(&json!({"t": "update", "v": APP_VERSION, "size": bytes.len()}), &[])?;
+    for piece in bytes.chunks(1 << 20) {
+        c.send(&json!({"t": "part"}), piece)?;
+    }
+    c.send(&json!({"t": "end"}), &[])?;
+    Ok(())
 }
 
 /* ---------- the phone side ---------- */
@@ -712,7 +793,7 @@ pub fn pair(dir: &Path, keys: &Keys, t: &Target, my_name: &str) -> Res<Peer> {
     c.s.set_read_timeout(Some(Duration::from_secs(120))).map_err(err)?;
     let (h, _) = c.expect("paired")?;
     let name: String = h.get("name").and_then(Value::as_str).unwrap_or("PC").chars().take(60).collect();
-    let p = Peer { id: device_id(&c.remote), name, key: hex(&c.remote), host: t.host.clone(), port: t.port, last: 0 };
+    let p = Peer { id: device_id(&c.remote), name, key: hex(&c.remote), host: t.host.clone(), port: t.port, ..Default::default() };
     remember(dir, p.clone())?;
     Ok(p)
 }
@@ -771,7 +852,8 @@ pub struct Opened {
     pub base: Option<String>,
 }
 
-pub fn open(dir: &Path, keys: &Keys, peer_id: &str) -> Res<(Session, Opened)> {
+/// Reach a paired PC (where it was last, or wherever it answers on the network) and prove it's the same one.
+fn reach(dir: &Path, keys: &Keys, peer_id: &str, mode: &[u8]) -> Res<(Peer, Chan, (String, u16))> {
     let peer = peers(dir).into_iter().find(|p| p.id == peer_id).ok_or("Not paired with that device.")?;
     let key = unhex(&peer.key).ok_or("bad key")?;
     let stream = match connect(&peer.host, peer.port) {
@@ -783,14 +865,34 @@ pub fn open(dir: &Path, keys: &Keys, peer_id: &str) -> Res<(Session, Opened)> {
     };
     let (mut s, host) = stream?;
     s.set_read_timeout(Some(IO_TIMEOUT)).map_err(err)?;
-    write_frame(&mut s, b"SYNC")?;
-    let mut c = handshake(s, keys, None, true)?;
+    write_frame(&mut s, mode)?;
+    let c = handshake(s, keys, None, true)?;
     if c.remote != key {
         return Err("That isn't your paired PC.".into());
     }
-    c.send(&json!({"t": "hello"}), &[])?;
+    Ok((peer, c, host))
+}
+
+pub fn open(dir: &Path, keys: &Keys, peer_id: &str) -> Res<(Session, Opened)> {
+    let (peer, mut c, host) = reach(dir, keys, peer_id, b"SYNC")?;
+    c.send(&json!({"t": "hello", "v": APP_VERSION, "f": SYNC_FORMAT}), &[])?;
     // The PC saves first, which can take a moment.
-    let (h, data) = c.expect("data")?;
+    let (h, data) = c.recv()?;
+    let t = h.get("t").and_then(Value::as_str);
+    if t == Some("version") || t == Some("data") {
+        let (version, format) = their_version(&h);
+        let apk = h.get("apk").and_then(Value::as_bool).unwrap_or(false);
+        note_version(dir, &peer.id, &version, format, apk);
+        if format != SYNC_FORMAT {
+            if t == Some("data") {
+                let _ = c.send(&json!({"t": "cancel"}), &[]);
+            }
+            return Err(format!("{VERSION_ERR} {version} {format} {}", u8::from(apk)));
+        }
+    }
+    if t != Some("data") {
+        return Err(reply_error(&h));
+    }
     let theirs = h.get("base").and_then(Value::as_str).unwrap_or("");
     let base = if !theirs.is_empty() && base_fp(dir, &peer.id) == theirs { read_base(dir, &peer.id) } else { None };
     let data = String::from_utf8(data).map_err(err)?;
@@ -826,6 +928,54 @@ pub fn finish(dir: &Path, media: &Path, mut s: Session, merged: &str, wanted: &[
 
 pub fn cancel(mut s: Session) {
     let _ = s.c.send(&json!({"t": "cancel"}), &[]);
+}
+
+/// "Update from the PC": fetch the phone app the paired PC offers into `out`, telling `progress(got, total)`
+/// along the way. Returns the version it is. The file is only in place once it arrived whole.
+pub fn get_update(dir: &Path, keys: &Keys, peer_id: &str, out: &Path, progress: impl Fn(u64, u64)) -> Res<String> {
+    let (_, mut c, _) = reach(dir, keys, peer_id, b"UPDT")?;
+    let (h, _) = c.expect("update")?;
+    let (version, _) = their_version(&h);
+    let total = h.get("size").and_then(Value::as_u64).unwrap_or(0);
+    if total == 0 || total > MAX_UPDATE {
+        return Err("The update from the PC isn't right.".into());
+    }
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent).map_err(err)?;
+        if crate::state::free_space(parent).is_some_and(|room| room < total + (50 << 20)) {
+            return Err("Not enough space on this phone for the update.".into());
+        }
+    }
+    let tmp = out.with_extension("part");
+    let mut f = std::fs::File::create(&tmp).map_err(err)?;
+    let mut got = 0u64;
+    progress(0, total);
+    loop {
+        let (h, body) = c.recv()?;
+        match h.get("t").and_then(Value::as_str) {
+            Some("part") => {
+                got += body.len() as u64;
+                if got > total {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err("The update from the PC isn't right.".into());
+                }
+                std::io::Write::write_all(&mut f, &body).map_err(err)?;
+                progress(got, total);
+            }
+            Some("end") => break,
+            _ => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(reply_error(&h));
+            }
+        }
+    }
+    drop(f);
+    if got != total {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("The update from the PC stopped part-way. Try again.".into());
+    }
+    std::fs::rename(&tmp, out).map_err(err)?;
+    Ok(version)
 }
 
 /* ---------- small helpers ---------- */
@@ -909,6 +1059,7 @@ mod tests {
         answer: bool,
         data: Mutex<String>,
         applied: Mutex<Option<String>>,
+        app: Mutex<Option<PathBuf>>,
     }
     impl Host for Pc {
         fn pair_request(&self, _id: &str, _name: &str) -> bool {
@@ -922,15 +1073,92 @@ mod tests {
             true
         }
         fn done(&self, _id: &str, _ok: bool, _files: usize) {}
+        fn phone_app(&self) -> Option<PathBuf> {
+            self.app.lock().unwrap().clone()
+        }
     }
 
     fn start(name: &str, answer: bool) -> (Arc<HostState>, Arc<Pc>, PathBuf, u16, Keys) {
         let dir = tmp(&format!("{name}-pc"));
         let keys_pc = keys(&dir).unwrap();
         let st = host_state(dir.join("sync"), dir.join("mine"), "Test PC".into());
-        let pc = Arc::new(Pc { answer, data: Mutex::new("{\"pc\":1}".into()), applied: Mutex::new(None) });
+        let pc = Arc::new(Pc { answer, data: Mutex::new("{\"pc\":1}".into()), applied: Mutex::new(None), app: Mutex::new(None) });
         let port = listen(st.clone(), pc.clone(), keys(&dir).unwrap(), 0).unwrap();
         (st, pc, dir, port, keys_pc)
+    }
+
+    /// Pair a phone with a fresh test PC and point the phone at it. Returns (pc state, pc, pc dir, phone dir, phone keys, peer id).
+    fn paired(name: &str) -> (Arc<HostState>, Arc<Pc>, PathBuf, PathBuf, Keys, String) {
+        let (st, pc, pcdir, port, pc_keys) = start(name, true);
+        let offer = st.offer(&pc_keys).unwrap();
+        let q = offer.link.split('&').map(|kv| if kv.contains("h=") { "fuwafocus://pair?h=127.0.0.1".to_string() } else if kv.starts_with("p=") { format!("p={port}") } else { kv.to_string() });
+        let t = parse_link(&q.collect::<Vec<_>>().join("&")).unwrap();
+        let phone = tmp(&format!("{name}-phone"));
+        let phone_keys = keys(&phone).unwrap();
+        let mut p = pair(&phone.join("sync"), &phone_keys, &t, "Pixel 8").unwrap();
+        p.host = "127.0.0.1".into();
+        p.port = port;
+        remember(&phone.join("sync"), p.clone()).unwrap();
+        (st, pc, pcdir, phone, phone_keys, p.id)
+    }
+
+    #[test]
+    fn versions_are_noted_and_a_different_format_is_refused() {
+        let (st, pc, _pcdir, phone, phone_keys, id) = paired("ver");
+        let (mut s, _) = open(&phone.join("sync"), &phone_keys, &id).unwrap();
+        send_merged(&mut s, "{}").unwrap();
+        finish(&phone.join("sync"), &phone.join("mine"), s, "{}", &[]).unwrap();
+        // Each side noted the other's version.
+        let on_phone = &peers(&phone.join("sync"))[0];
+        assert_eq!((on_phone.version.as_str(), on_phone.format, on_phone.apk), (APP_VERSION, SYNC_FORMAT, false));
+        std::thread::sleep(Duration::from_millis(100));
+        let on_pc = &peers(&st.dir)[0];
+        assert_eq!((on_pc.version.as_str(), on_pc.format), (APP_VERSION, SYNC_FORMAT));
+
+        // A phone with a newer data format: the PC sends nothing and says what it has.
+        let (_, mut c, _) = reach(&phone.join("sync"), &phone_keys, &id, b"SYNC").unwrap();
+        c.send(&json!({"t": "hello", "v": "9.0.0", "f": SYNC_FORMAT + 1}), &[]).unwrap();
+        let (h, body) = c.recv().unwrap();
+        assert_eq!(h.get("t").and_then(Value::as_str), Some("version"));
+        assert!(body.is_empty(), "no data goes to a device with another format");
+        std::thread::sleep(Duration::from_millis(100));
+        let on_pc = &peers(&st.dir)[0];
+        assert_eq!((on_pc.version.as_str(), on_pc.format), ("9.0.0", SYNC_FORMAT + 1));
+        assert!(pc.applied.lock().unwrap().as_deref() == Some("{}"), "and nothing new was applied");
+
+        // An old phone says nothing about its version: it counts as 0.1.0, format 1.
+        assert_eq!(their_version(&json!({"t": "hello"})), ("0.1.0".to_string(), 1));
+        assert_eq!(their_version(&json!({"v": "1.0; rm -rf", "f": 3})), ("0.1.0".to_string(), 3));
+        st.stop.store(true, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn the_phone_app_comes_over_in_pieces() {
+        let (st, pc, pcdir, phone, phone_keys, id) = paired("upd");
+        let out = phone.join("cache").join("updates").join("fuwa-focus.apk");
+        // A PC without the phone app says so.
+        assert!(get_update(&phone.join("sync"), &phone_keys, &id, &out, |_, _| {}).is_err());
+        assert!(!out.exists());
+        let apk: Vec<u8> = (0..2_500_000u32).map(|i| (i % 253) as u8).collect();
+        let path = pcdir.join("app.apk");
+        std::fs::write(&path, &apk).unwrap();
+        *pc.app.lock().unwrap() = Some(path);
+        let seen = Mutex::new(vec![]);
+        let v = get_update(&phone.join("sync"), &phone_keys, &id, &out, |got, total| seen.lock().unwrap().push((got, total))).unwrap();
+        assert_eq!(v, APP_VERSION);
+        assert_eq!(std::fs::read(&out).unwrap(), apk);
+        let seen = seen.into_inner().unwrap();
+        assert_eq!(seen.first(), Some(&(0, apk.len() as u64)));
+        assert_eq!(seen.last(), Some(&(apk.len() as u64, apk.len() as u64)));
+        assert!(seen.len() >= 3, "progress along the way");
+        // A stranger can't ask for it.
+        let stranger = tmp("upd-stranger");
+        let sk = keys(&stranger).unwrap();
+        let mut p = peers(&phone.join("sync"))[0].clone();
+        p.id = p.id.clone();
+        remember(&stranger.join("sync"), p).unwrap();
+        assert!(get_update(&stranger.join("sync"), &sk, &id, &stranger.join("x.apk"), |_, _| {}).is_err());
+        st.stop.store(true, Ordering::Relaxed);
     }
 
     #[test]
@@ -1021,7 +1249,7 @@ mod tests {
         // A device that never paired: the PC cuts it off.
         let stranger = tmp("stranger");
         let sk = keys(&stranger).unwrap();
-        remember(&stranger, Peer { id: pc_keys.id(), name: "PC".into(), key: hex(&pc_keys.public), host: "127.0.0.1".into(), port, last: 0 }).unwrap();
+        remember(&stranger, Peer { id: pc_keys.id(), name: "PC".into(), key: hex(&pc_keys.public), host: "127.0.0.1".into(), port, ..Default::default() }).unwrap();
         assert!(open(&stranger, &sk, &pc_keys.id()).is_err());
         st.stop.store(true, Ordering::Relaxed);
     }

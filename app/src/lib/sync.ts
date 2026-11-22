@@ -33,6 +33,7 @@ export const DEVICE_ONLY = [
   'icon',
   'lock',
   'onTop',
+  'tray',
   'music',
   'track',
   'apps',

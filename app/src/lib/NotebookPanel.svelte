@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { homeTaps } from './nav.svelte';
   import { slide } from 'svelte/transition';
   import { S, save } from './store.svelte';
   import { clock } from './clock.svelte';
@@ -25,7 +26,7 @@
    * with search. Notes are Markdown with photos and videos; a ?question? line stays open until it is answered,
    * and its answer is kept with the note.
    */
-  type View = { kind: 'home' } | { kind: 'book'; b: string; focus: string } | { kind: 'answered' };
+  type View = { kind: 'home' } | { kind: 'book'; b: string; focus: string } | { kind: 'answered' } | { kind: 'hidden' };
   let view = $state<View>({ kind: 'home' });
   let writing = $state<{ b: string } | null>(null);
   /** The notebook a note from the home page goes in. */
@@ -66,10 +67,33 @@
   const books = $derived.by(() => {
     /* Archived habits' notebooks stay on the shelf, after the others and softer, so old notes are easy to find. */
     const row = (h: (typeof S.habits)[number]) => ({ b: h.id, name: h.name, color: colorHex(h.color), n: S.notes.filter((x) => bookOf(x, S.habits) === h.id).length, arch: !!h.arch });
-    const out = [...S.habits.filter((h) => !h.arch).map(row), ...S.habits.filter((h) => h.arch).map(row).filter((x) => x.n > 0)];
+    const shown = S.habits.filter((h) => !h.hide);
+    const out = [...shown.filter((h) => !h.arch).map(row), ...shown.filter((h) => h.arch).map(row).filter((x) => x.n > 0)];
     const loose = S.notes.filter((x) => bookOf(x, S.habits) === '').length;
     if (loose) out.push({ b: '', name: 'Loose notes', color: '', n: loose, arch: false });
     return out;
+  });
+  /* Notebooks hidden from the shelf (⋯ → Hide from the shelf). They still open from "Hidden notebooks" and still get notes. */
+  const hiddenBooks = $derived(
+    S.habits
+      .filter((h) => h.hide)
+      .map((h) => ({ b: h.id, name: h.name, color: colorHex(h.color), n: S.notes.filter((x) => bookOf(x, S.habits) === h.id).length, arch: !!h.arch }))
+  );
+  function setHidden(b: string, hide: boolean) {
+    const h = S.habits.find((x) => x.id === b);
+    if (!h) return;
+    h.hide = hide ? Date.now() : 0;
+    bookMenu = false;
+    save();
+  }
+  let exportOpen = $state(false);
+  /* Tapping Notebook at the top while already in it comes back here. */
+  let taps = homeTaps.notebook;
+  $effect(() => {
+    if (homeTaps.notebook !== taps) {
+      taps = homeTaps.notebook;
+      goHome();
+    }
   });
   const bookName = (b: string) => (b ? (S.habits.find((h) => h.id === b)?.name ?? 'Notebook') : 'Loose notes');
   const bookColor = (b: string) => {
@@ -105,6 +129,7 @@
   function go(v: View) {
     view = v;
     bookMenu = false;
+    exportOpen = false;
     justAnswered = [];
     answering = '';
     query = '';
@@ -249,18 +274,23 @@
 
   {#if view.kind === 'book' && parts}
     {@const b = view.b}
-    <button type="button" class="back" onclick={() => goHome()}>‹ Notebook</button>
+    {@const hidden = !!S.habits.find((h) => h.id === b)?.hide}
+    <div class="topRow">
+      <button type="button" class="back" onclick={() => goHome(hidden ? { kind: 'hidden' } : { kind: 'home' })}>‹ {hidden ? 'Hidden notebooks' : 'Notebook'}</button>
+      <button type="button" class="moreBook" aria-label="More for {bookName(b)}" aria-expanded={bookMenu} onclick={() => (bookMenu = !bookMenu)}>⋯</button>
+      {#if bookMenu}
+        <div class="bookMenu">
+          {#if b}<button type="button" onclick={() => setHidden(b, !hidden)}><span aria-hidden="true">👁</span>{hidden ? 'Show on the shelf' : 'Hide from the shelf'}</button>{/if}
+          {#if S.labs.merge && parts.total}<button type="button" onclick={() => { bookMenu = false; merging = b; }}><span aria-hidden="true">⇄</span>Move all notes to…</button>{/if}
+          {#if parts.all.length}<button type="button" onclick={() => { bookMenu = false; exportOpen = true; requestAnimationFrame(() => document.getElementById('nbExport')?.scrollIntoView({ block: 'center' })); }}><span aria-hidden="true">⤓</span>Export {bookName(b)}</button>{/if}
+        </div>
+      {/if}
+    </div>
     <div class="bookHead">
       <i class="cdot" style="background:{bookColor(b)}"></i>
       <h2>{bookName(b)}</h2>
       <button type="button" class="btn sm primary" onclick={() => startWriting(b)}>＋ Write</button>
-      {#if S.labs.merge && parts.total}<button type="button" class="moreBook" aria-label="More for {bookName(b)}" aria-expanded={bookMenu} onclick={() => (bookMenu = !bookMenu)}>⋯</button>{/if}
     </div>
-    {#if bookMenu}
-      <div class="bookMenu">
-        <button type="button" onclick={() => { bookMenu = false; merging = b; }}>Move all notes to another notebook…</button>
-      </div>
-    {/if}
     {@const openHere = openQuestions(parts.all).length}
     <p class="sub small headSub">
       {parts.all.length === 1 ? '1 note' : parts.all.length + ' notes'}{#if openHere} · {openHere} open {openHere === 1 ? 'question' : 'questions'}{/if}
@@ -310,7 +340,23 @@
           </div>
         {/if}
       {/if}
-      <ExportNotes books={exportOne(b)} all={false} name={bookName(b)} />
+      <div id="nbExport"><ExportNotes books={exportOne(b)} all={false} name={bookName(b)} bind:open={exportOpen} /></div>
+    {/if}
+  {:else if view.kind === 'hidden'}
+    <button type="button" class="back" onclick={() => goHome()}>‹ Notebook</button>
+    <h2>Hidden notebooks</h2>
+    {#if hiddenBooks.length}
+      <div class="covers">
+        {#each hiddenBooks as bk (bk.b)}
+          <button type="button" class="cover" class:arch={bk.arch} style="--c:{bk.color}" onclick={() => openBook(bk.b)}>
+            <span class="cName">{bk.name}</span>
+            <span class="cCount">{bk.n === 0 ? 'No notes yet' : bk.n === 1 ? '1 note' : bk.n + ' notes'}</span>
+          </button>
+        {/each}
+      </div>
+      <p class="sub small">Notes still land in them after a session. ⋯ → Show on the shelf to bring one back.</p>
+    {:else}
+      <p class="sub small">None hidden.</p>
     {/if}
   {:else if view.kind === 'answered'}
     <button type="button" class="back" onclick={() => goHome()}>‹ Notebook</button>
@@ -449,9 +495,10 @@
           </button>
         {/each}
       </div>
-    {:else}
+    {:else if !hiddenBooks.length}
       <p class="sub small">Add a habit under Habits › Edit habits, and it gets a notebook here.</p>
     {/if}
+    {#if hiddenBooks.length}<button type="button" class="linkBtn alone" onclick={() => goHome({ kind: 'hidden' })}>Hidden notebooks · {hiddenBooks.length} ›</button>{/if}
     {#if S.notes.length}<ExportNotes books={exportAll} all={true} name="All notes" />{/if}
   {/if}
   {#if merging !== null}<MergeSheet from={merging} onclose={mergeDone} />{/if}
@@ -522,9 +569,12 @@
   .cCount{padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.92);color:#2c2b36;font-size:.76rem}
   .cover.arch{opacity:.55}
   .cArch{display:block;font-size:.7rem;font-weight:400;opacity:.9}
-  .moreBook{width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--ink-soft);font-size:1.2rem}
-  .bookMenu{display:flex;flex-direction:column;border:1px solid var(--rule);border-radius:14px;background:var(--card-solid);overflow:hidden}
-  .bookMenu button{min-height:46px;padding:0 14px;border:0;background:none;text-align:left;font:inherit}
+  .topRow{position:relative;display:flex;align-items:center;justify-content:space-between}
+  .topRow .back{margin-bottom:-6px}
+  .moreBook{width:44px;height:44px;margin:-6px -8px -6px 0;border:0;border-radius:50%;background:none;color:var(--ink-soft);font-size:1.35rem;line-height:1}
+  .bookMenu{position:absolute;right:0;top:42px;z-index:5;min-width:230px;display:flex;flex-direction:column;padding:6px;border:1px solid var(--rule);border-radius:14px;background:var(--card-solid);box-shadow:0 8px 24px rgba(0,0,0,.15)}
+  .bookMenu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:9px;background:none;text-align:left;font:inherit;color:var(--ink)}
+  .bookMenu button span{width:1.2em;text-align:center;color:var(--ink-soft)}
   .chapTabs{margin:2px 0}
   .cover.loose{background:var(--card);color:var(--ink);border:1.5px dashed var(--rule);box-shadow:none}
   .cover.loose .cName{text-shadow:none}

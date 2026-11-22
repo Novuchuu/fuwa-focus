@@ -1,6 +1,6 @@
 [package]
 name = "fuwa-focus"
-version = "0.1.0"
+version = "0.2.0"
 description = "A soft, floral focus timer and habit tracker"
 authors = ["you"]
 edition = "2024"
@@ -40,6 +40,8 @@ tauri-plugin-clipboard-manager = "2"
 # and read the name of the program in front (optional app tracking during focus sessions).
 # Same version Tauri already uses, so nothing extra is downloaded.
 [target.'cfg(windows)'.dependencies]
+# The tray icon (pc.rs).
+tauri = { version = "2", features = ["tray-icon"] }
 windows = { version = "0.62", features = ["Media_Control", "Foundation", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 

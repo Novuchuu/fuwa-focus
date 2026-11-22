@@ -47,6 +47,7 @@ function defaults(): AppState {
     onboarded: false,
     remind: { on: false, time: '18:00' },
     onTop: false,
+    tray: true,
     music: true,
     track: false,
     apps: {},
@@ -237,6 +238,7 @@ function cleanHabit(h: Record<string, unknown>, i: number): Habit {
     min: days(h.min, 1440),
     look: str(h.look, 40),
     arch: ms(h.arch),
+    hide: ms(h.hide),
     ch: chapters(h.ch)
   };
 }
@@ -440,6 +442,7 @@ export function sanitize(raw: unknown): AppState {
     onboarded: bool(raw.onboarded, false) || habits.length > 0,
     remind: { on: bool(remind.on, false), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(str(remind.time, 5)) ? str(remind.time, 5) : d.remind.time },
     onTop: bool(raw.onTop, false),
+    tray: bool(raw.tray, true),
     music: bool(raw.music, true),
     track: bool(raw.track, false),
     apps: appLog(raw.apps),
@@ -613,7 +616,15 @@ function write(): void {
   }
 }
 
+/** Told after every change the person makes (save()), e.g. to sync soon. Saves made by a sync itself use saveNow. */
+const changeHooks: (() => void)[] = [];
+export function onChange(f: () => void): () => void {
+  changeHooks.push(f);
+  return () => changeHooks.splice(changeHooks.indexOf(f), 1);
+}
+
 export function save(): void {
+  for (const f of changeHooks) f();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, SAVE_WAIT);
   /* Both of these already wait and batch on their own. */

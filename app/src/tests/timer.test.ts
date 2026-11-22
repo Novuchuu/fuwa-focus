@@ -18,7 +18,7 @@ function sleep(minutes: number) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 11, 9, 0, 0));
-  S.habits = [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: {}, min: {}, look: '', arch: 0, ch: [] }];
+  S.habits = [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [] }];
   S.link = 'h1';
   S.petals = 0;
   S.count = 0;
