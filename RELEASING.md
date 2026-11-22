@@ -19,14 +19,24 @@ Releases live on GitHub under **Releases**, one per version tag (`v0.1.0`, `v0.2
 2. **Write the changes** at the top of `CHANGELOG.md` under a new `## [0.2.0] - YYYY-MM-DD` heading, and add the
    link line at the bottom.
 
-3. **Build both apps** on the PC:
-   - Windows: Fuwa Focus → Settings → Updates → Rebuild anyway (or `Update desktop app.bat`). The installer is
-     `app\src-tauri\target\release\bundle\nsis\Fuwa Focus_<version>_x64-setup.exe`.
-   - Android: double-click `build-apk.bat`. The APK is `apk\fuwa-focus-latest.apk`; `apk\build-status.txt` says
-     `DONE` when it worked.
+3. **Build both apps** on the PC: double-click **`build-all.bat`**. It builds the Windows installer, then the
+   signed APK, and puts both in `release\` with the version in their names, plus `SHA256SUMS.txt`. It takes a
+   while; the window says what it's doing and waits at the end. (It only builds; to install the new version on
+   this PC, use Settings → Updates in the app.)
+
+   The two halves can also be run on their own: `build-apk.bat` for the APK only, and Settings → Updates (or
+   `Update desktop app.bat`) to build and install the desktop app.
 
 4. **Commit, tag and publish:** commit the version bump and changelog, tag `v<version>`, push, then create the GitHub
    release from the tag with the two files attached and the changelog section as the notes.
+
+## What a developer needs
+
+- **Node.js** (LTS) and **Rust** (rustup.rs) for both apps.
+- **Android Studio** with the Android SDK and NDK for the APK (`build-apk.bat` finds them in their usual places,
+  or set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`), plus the Rust Android targets:
+  `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`.
+- On NixOS: `nix build` builds the Linux desktop app (see `NIXOS.md`).
 
 ## The signing key
 

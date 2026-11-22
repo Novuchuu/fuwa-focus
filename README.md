@@ -43,6 +43,7 @@ starts or pauses with the Space key. Your data is kept on this PC only; Settings
     Fuwa Focus Setup.exe     the installer itself, once built; safe to share
     tools\updater.ps1        the update window
     tools\install-plain.bat  the same build in a console window, for troubleshooting
+    build-all.bat            build the Windows installer and the APK into release\ (for a release)
     build-apk.bat            build and sign the Android APK into apk\
     apk\                     built Android packages and the old test signing key (not in git)
     signing\                 the release signing key and its password (not in git: back it up!)
