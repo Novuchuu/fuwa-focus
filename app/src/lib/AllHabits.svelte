@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { S, save } from './store.svelte';
+  import { T, toggle } from './timer.svelte';
+  import { pose } from './mine.svelte';
+  import Overview from './Overview.svelte';
+  import HabitPage from './HabitPage.svelte';
+  import Insights from './Insights.svelte';
+  import type { Track } from './together';
+
+  /* All together: the overview, or one of the pages it opens (a habit's own page, or Looking back). */
+  let { ontimer }: { ontimer: () => void } = $props();
+  let page = $state<{ habit: Track } | { back: true } | null>(null);
+  let open = $state<string | null>(null);
+  let from: string | null = null;
+  let top = $state<HTMLElement>();
+
+  /*
+   * Start a habit: it becomes the one the timer counts toward, and the timer starts. If a session is already
+   * under way it is left alone (its minutes already belong to the habit it was started for); the button
+   * just goes to the timer.
+   */
+  function start(id: string) {
+    const idle = !T.running && !T.began;
+    if (idle) {
+      S.link = id;
+      save();
+    }
+    ontimer();
+    if (idle && T.mode === 'focus') toggle();
+  }
+  function openHabit(t: Track) {
+    from = `[data-track="${t.id || 'misc'}"]`;
+    page = { habit: t };
+  }
+  function openBack() {
+    from = '.backRow';
+    page = { back: true };
+    requestAnimationFrame(() => top?.scrollIntoView({ block: 'start' }));
+  }
+  function close() {
+    page = null;
+    /* Land back where the page was opened from. */
+    const sel = from;
+    requestAnimationFrame(() => sel && document.querySelector(sel)?.scrollIntoView({ block: 'center' }));
+  }
+</script>
+
+{#if page && 'habit' in page}
+  <HabitPage t={page.habit} onback={close} onstart={start} />
+{:else if page}
+  <div class="backPage" bind:this={top}>
+    <button type="button" class="backLink" onclick={close}>‹ All together</button>
+    <Insights />
+  </div>
+{:else if !S.habits.length && !Object.keys(S.misc).length}
+  <div class="empty">
+    <img src={pose(S.look, 'reading')} alt="" width="140" height="140" />
+    <p class="sub">No habits yet. Add one under "Edit habits".</p>
+  </div>
+{:else}
+  <Overview onstart={start} onopen={openHabit} onback={openBack} bind:open />
+{/if}
+
+<style>
+  .backPage{display:flex;flex-direction:column;gap:14px;scroll-margin-top:72px}
+  .backLink{align-self:flex-start;min-height:44px;margin:-6px 0 -8px -8px;padding:0 8px;border:0;background:none;color:var(--accent);font:inherit;font-size:.92rem}
+</style>

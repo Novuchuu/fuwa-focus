@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/w_card_bg" android:orientation="vertical" android:gravity="center" android:padding="10dp">
+  <ImageView android:layout_width="70dp" android:layout_height="70dp" android:src="@drawable/w_prev_flower" android:importantForAccessibility="no" />
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="✿ 1.4k"
+    android:textColor="@color/w_mark" android:textSize="19sp" android:textStyle="bold" />
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="petals" android:textColor="@color/w_soft" android:textSize="11sp" />
+</LinearLayout>

@@ -1,0 +1,67 @@
+[package]
+name = "fuwa-focus"
+version = "0.1.0"
+description = "A soft, floral focus timer and habit tracker"
+authors = ["you"]
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "fuwa_focus_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Sounds from a link (download.rs): a small HTTPS client.
+ureq = "2"
+tauri-plugin-notification = "2"
+# Links in notes open in the browser.
+tauri-plugin-opener = "2"
+# Syncing with a paired device over Wi-Fi (p2p.rs): the Noise encrypted channel, SPAKE2 for the pairing code,
+# the QR code picture, and hashes. All pure Rust, so the phone build needs nothing extra.
+snow = "0.10"
+spake2 = "0.4"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+sha2 = "0.10"
+getrandom = "0.2"
+# Copying a backup or notes (the app's own clipboard access, not the web view's).
+tauri-plugin-clipboard-manager = "2"
+
+# Windows only: read and control whatever the system's current media player is (the music strip),
+# and read the name of the program in front (optional app tracking during focus sessions).
+# Same version Tauri already uses, so nothing extra is downloaded.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Media_Control", "Foundation", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# Tuned for quick rebuilds: the app's speed comes from the web view, not from this small native shell, so
+# heavy whole-program optimisation only made every update take minutes. For a store release where download
+# size matters more than build time, use `lto = true`, `codegen-units = 1` and `opt-level = "s"` instead.
+[profile.release]
+codegen-units = 16
+lto = false
+opt-level = 2
+panic = "abort"
+strip = true
+
+# Free-space check for the saved-data warning (state.rs). Already part of the build.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Phones only: the phone's own haptics for the end-of-session buzz.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-haptics = "2"
+
+# Computers only: one copy of the app at a time (a second start brings the open window forward).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"

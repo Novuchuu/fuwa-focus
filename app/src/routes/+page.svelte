@@ -1,0 +1,209 @@
+<script lang="ts">
+  import '../app.css';
+  import { onMount } from 'svelte';
+  import { S, storage, openStorage } from '$lib/store.svelte';
+  import { applySkin } from '$lib/appearance.svelte';
+  import { startTicker, toggle, skip, T } from '$lib/timer.svelte';
+  import { setReminder, keepOnTop, inApp } from '$lib/native';
+  import TimerPanel from '$lib/TimerPanel.svelte';
+  import HabitsPanel from '$lib/HabitsPanel.svelte';
+  import GardenPanel from '$lib/GardenPanel.svelte';
+  import SettingsPanel from '$lib/SettingsPanel.svelte';
+  import NotebookPanel from '$lib/NotebookPanel.svelte';
+  import NavIcon from '$lib/NavIcon.svelte';
+  import { takeWidgetAction, takePairLink } from '$lib/native';
+  import SyncSheets from '$lib/SyncSheets.svelte';
+  import { startSyncHost, autoSyncNow } from '$lib/syncRun.svelte';
+  import { compact } from '$lib/fmt';
+  import Onboarding from '$lib/Onboarding.svelte';
+  import { pose, loadMine } from '$lib/mine.svelte';
+
+  type Tab = 'timer' | 'habits' | 'notebook' | 'shop' | 'settings';
+  const TABS: [Tab, string][] = [['timer', 'Timer'], ['habits', 'Habits'], ['notebook', 'Notebook'], ['shop', 'Garden'], ['settings', 'Settings']];
+  let tab = $state<Tab>('timer');
+  /* On a wide window the timer and habits sit side by side, so the top bar offers Habits and Garden only. */
+  let wide = $state(false);
+  /* True when another window of the app is already running. Two clocks saving over each other would lose sessions, so this one stands down. */
+  let other = $state(false);
+  /* A pairing link the phone's camera opened the app with (SyncSheets.svelte). */
+  let pairLink = $state('');
+  /* Coming to the front: a pairing link to show, or a quiet sync with the PC. */
+  function arrived() {
+    const l = takePairLink();
+    if (l) pairLink = l;
+    else if (S.onboarded) autoSyncNow();
+  }
+
+  /* Themes are CSS token sets keyed by data-skin on <html>; light or dark follows the device unless set (appearance.svelte.ts). */
+  $effect(() => {
+    applySkin();
+  });
+  /*
+   * What a widget tap asked for. Start: that habit (if it exists) becomes the one the timer counts toward, and
+   * the timer starts unless a session is already under way. Pause: pause a running session. The rest open a tab.
+   */
+  function widgetTap() {
+    const a = takeWidgetAction();
+    if (!a || !S.onboarded) return;
+    if (a.act === 'start') {
+      const idle = !T.running && !T.began;
+      if (idle && a.arg && S.habits.some((h) => h.id === a.arg)) S.link = a.arg;
+      tab = 'timer';
+      if (idle && T.mode === 'focus') toggle();
+    } else if (a.act === 'pause') {
+      tab = 'timer';
+      if (T.running) toggle();
+    } else if (a.act === 'resume') {
+      /* "Carry on" from the lock screen: only a paused session or break, never a fresh start. */
+      tab = 'timer';
+      if (!T.running && (T.began || T.mode !== 'focus')) toggle();
+    } else if (a.act === 'skip') {
+      tab = 'timer';
+      if (T.mode !== 'focus') skip();
+    } else if (a.act === 'notebook') tab = 'notebook';
+    else if (a.act === 'open') tab = (TABS.find(([id]) => id === a.arg)?.[0] ?? 'timer') as Tab;
+  }
+  /* The saved data is read in first (a file in the app's folder; see store.svelte.ts), then everything starts. */
+  onMount(() => {
+    let gone = false;
+    let cleanup = () => {};
+    openStorage().then(() => {
+      if (!gone) cleanup = boot();
+    });
+    return () => {
+      gone = true;
+      cleanup();
+    };
+  });
+
+  function boot(): () => void {
+    /* Pictures and sounds people added are read in from the device's storage. */
+    loadMine();
+    const mq = matchMedia('(min-width: 880px)');
+    const sync = () => (wide = mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    /* In a plain browser, ask whether the app is already open in another tab: a running copy answers at once, silence
+       means this is the only one. The app itself never runs twice (on the PC a second start just brings this window
+       forward), so there is nothing to ask there. */
+    const ch = inApp() || typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('fuwa-focus');
+    let started = false;
+    let stop = () => {};
+    if (ch) {
+      ch.onmessage = (e) => {
+        if (e.data === 'anyone?' && started) ch.postMessage('here');
+        else if (e.data === 'here' && !started) other = true;
+      };
+      ch.postMessage('anyone?');
+    }
+    const begin = setTimeout(() => {
+      if (other) return;
+      started = true;
+      stop = startTicker();
+      /* Re-arm the daily reminder on every launch, in case Android dropped it. */
+      if (S.remind.on) setReminder(true, S.remind.time);
+      if (S.onTop) keepOnTop(true);
+      widgetTap();
+      arrived();
+      startSyncHost().then((f) => (stopHost = f));
+    }, ch ? 250 : 0);
+    let stopHost = () => {};
+    window.addEventListener('keydown', onKey);
+    /* A widget tap can bring the app back from the background, too. */
+    const onShow = () => {
+      if (document.visibilityState !== 'visible' || !started) return;
+      widgetTap();
+      arrived();
+    };
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('focus', onShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onShow);
+      window.removeEventListener('focus', onShow);
+      mq.removeEventListener('change', sync);
+      window.removeEventListener('keydown', onKey);
+      clearTimeout(begin);
+      ch?.close();
+      stop();
+      stopHost();
+    };
+  }
+
+  /* Space starts and pauses the timer from anywhere, unless the key already means something where the focus is. */
+  function onKey(e: KeyboardEvent) {
+    if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !S.onboarded || other) return;
+    if ((e.target as HTMLElement).closest('input, textarea, select, button, a, summary, [contenteditable]')) return;
+    e.preventDefault();
+    toggle();
+  }
+
+  /* Swipe left or right anywhere to move between screens. */
+  const SWIPE_MIN = 60;
+  let sx = 0;
+  let sy = 0;
+  let st = 0;
+  let swiping = false;
+  function touchStart(e: TouchEvent) {
+    const el = e.target as HTMLElement;
+    /* Leave sideways drags alone where they already mean something: the scrolling grid and text fields. */
+    swiping = e.touches.length === 1 && !el.closest('.gridScroll, input, select, textarea');
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    st = e.timeStamp;
+  }
+  function touchEnd(e: TouchEvent) {
+    if (!swiping || !S.onboarded || other) return;
+    swiping = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * 1.5 || e.timeStamp - st > 700) return;
+    const i = TABS.findIndex(([id]) => id === tab) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < TABS.length) tab = TABS[i][0];
+  }
+</script>
+
+<!-- Swiping is the main way to move on a phone. The labels in the top bar do the same thing for mouse, keyboard and screen-reader users. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="root" data-tab={tab} ontouchstart={touchStart} ontouchend={touchEnd}>
+  <div class="wrap">
+    {#if storage.failed}
+      <p class="saveTrouble" role="alert">Your latest changes couldn't be saved. If your device is nearly full, free up some space; the app tries again with your next change.</p>
+    {:else if storage.low && !storage.lowSeen}
+      <!-- The early warning: shown while there is still plenty of room to save, so nothing is ever lost. -->
+      <div class="saveTrouble soon" role="status">
+        <span>{storage.room !== null && storage.room < 1_000_000_000 ? `Your device is getting full (about ${Math.max(1, Math.round(storage.room / 1_000_000))} MB left).` : 'Your saved data is getting very large.'} Everything is saved for now. To keep it that way, free up some space{storage.room !== null && storage.room < 1_000_000_000 ? '' : ', or export and tidy old notes'}.</span>
+        <button type="button" class="linkBtn" onclick={() => (storage.lowSeen = true)}>Okay</button>
+      </div>
+    {/if}
+    {#if !storage.ready}
+      <!-- Reading the saved data takes a moment on start; nothing is shown until it's in. -->
+    {:else if other}
+      <div class="welcome">
+        <img class="hero" src={pose(S.look, 'reading')} alt="" width="200" height="200" style="width:200px;height:auto" />
+        <h2>Fuwa Focus is already open</h2>
+        <p class="sub">It is running in another window. Use that one, so each session is only counted once.</p>
+        <button class="btn" type="button" onclick={() => location.reload()}>Check again</button>
+      </div>
+    {:else if !S.onboarded}
+      <Onboarding />
+    {:else}
+      <header>
+        <nav class="tabs" aria-label="Sections">
+          {#each TABS as [id, label]}
+            <button data-tab={id} aria-current={tab === id || (wide && id === 'habits' && tab === 'timer') ? 'page' : undefined} onclick={() => (tab = id)}><NavIcon name={id} /><span>{label}</span></button>
+          {/each}
+        </nav>
+        <!-- Petals have their own spot after the tabs. Big numbers are shortened (1.4k); the exact number is in the label. -->
+        <button class="petals" type="button" title="{S.petals.toLocaleString()} petals, earned by focusing. Opens the Garden." aria-label="{S.petals.toLocaleString()} petals. Open the Garden" onclick={() => (tab = 'shop')}><NavIcon name="petal" /><span>{compact(S.petals)}</span></button>
+      </header>
+      <div class="app">
+        <TimerPanel />
+        <HabitsPanel ontimer={() => (tab = 'timer')} />
+        <NotebookPanel />
+        <GardenPanel />
+        <SettingsPanel />
+      </div>
+      <SyncSheets bind:link={pairLink} />
+    {/if}
+  </div>
+</div>

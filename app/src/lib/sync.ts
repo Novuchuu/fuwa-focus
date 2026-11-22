@@ -1,0 +1,332 @@
+/*
+ * Combining two devices' data (sync). Each device keeps, per paired device, a copy of the data as it stood after
+ * their last sync: the "base". Comparing base, this device's data ("mine") and the other device's ("theirs") shows
+ * what each side changed since, so both sets of changes are kept:
+ *
+ * - Lists of things with ids (habits, sessions, notes, timers, recently deleted, companions, sounds, themes) are
+ *   matched by id. Added on either side: kept. Deleted on one side and untouched on the other: deleted. Deleted
+ *   on one side but changed on the other: the change wins, so nothing someone just worked on disappears.
+ * - Inside a matched item, each field is compared the same way, so a habit renamed on the phone and given a new
+ *   colour on the PC ends up with both.
+ * - Counts that only ever add up (minutes and ticks per day, the day's totals, petals) combine both sides' changes:
+ *   30 minutes logged on the phone and 20 on the PC on the same day make 50.
+ * - Anything else changed on both sides keeps this device's value. Only one device does the merging (the phone,
+ *   which starts every sync), and the PC takes the result, so both always end up identical.
+ *
+ * With no base (the first sync, or one side lost it), everything from both sides is kept, and counts add up
+ * whatever each side did that the other didn't: the sessions both have (say, both started from one backup)
+ * count once, the rest from both sides are added (estimateBase). Same-named habits made separately on each
+ * device can be combined into one first (combineHabits), keeping every session, note and chapter.
+ *
+ * Some settings belong to the device and never sync: the running timer, dark mode, the app icon, the lock-screen
+ * timer, desktop-only options, the daily reminder, which habit the timer is linked to, flip-to-focus and the
+ * sound settings.
+ */
+import type { AppState, Session } from './types';
+import { day } from './dates';
+import { DAILY_BONUS } from './together';
+
+/** Settings that stay on each device. Everything else in AppState syncs. */
+export const DEVICE_ONLY = [
+  'run',
+  'dark',
+  'icon',
+  'lock',
+  'onTop',
+  'music',
+  'track',
+  'apps',
+  'remind',
+  'link',
+  'flip',
+  'sound'
+] as const;
+type DeviceOnly = (typeof DEVICE_ONLY)[number];
+
+/** The part of the data that syncs. */
+export type SyncData = Omit<AppState, DeviceOnly>;
+
+export function syncedPart(s: AppState): SyncData {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) if (!(DEVICE_ONLY as readonly string[]).includes(k)) out[k] = v;
+  return structuredClone(out) as SyncData;
+}
+
+/** This device's data with the synced part replaced. */
+export function withSynced(s: AppState, d: SyncData): AppState {
+  return { ...structuredClone(d), ...Object.fromEntries(DEVICE_ONLY.map((k) => [k, structuredClone(s[k])])) } as AppState;
+}
+
+/* ---------- comparing ---------- */
+
+/** JSON with object keys sorted, so the same data always gives the same text. */
+export function stable(v: unknown): string {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') {
+    return (
+      '{' +
+      Object.keys(v as object)
+        .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+        .sort()
+        .map((k) => JSON.stringify(k) + ':' + stable((v as Record<string, unknown>)[k]))
+        .join(',') +
+      '}'
+    );
+  }
+  return JSON.stringify(v ?? null);
+}
+
+const same = (a: unknown, b: unknown) => stable(a) === stable(b);
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const hasIds = (v: unknown): v is { id: string }[] =>
+  Array.isArray(v) && v.every((x) => isObj(x) && typeof x.id === 'string');
+
+/** A short fingerprint of the synced data, so two devices can check they hold the same base. */
+export async function fingerprint(d: SyncData): Promise<string> {
+  const bytes = new TextEncoder().encode(stable(d));
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(hash).slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* ---------- merging ---------- */
+
+/**
+ * Paths whose numbers add up (path segments, with "*" for any key and "[]" for any list item).
+ * Both sides' changes are added together rather than one replacing the other.
+ */
+const ADDITIVE = [
+  ['petals'],
+  ['count'],
+  ['log', '*', 'min'],
+  ['log', '*', 'n'],
+  ['misc', '*'],
+  ['habits', '[]', 'days', '*'],
+  ['habits', '[]', 'min', '*'],
+  ['trash', '[]', 'habit', 'days', '*'],
+  ['trash', '[]', 'habit', 'min', '*']
+];
+
+const matches = (path: string[], pattern: string[]) =>
+  path.length === pattern.length && pattern.every((p, i) => p === '*' || p === path[i]);
+const additive = (path: string[]) => ADDITIVE.some((p) => matches(path, p));
+/** Whether counts that add up live somewhere inside this path, so two equal copies may still need adding. */
+const countsInside = (path: string[]) =>
+  ADDITIVE.some((p) => p.length > path.length && path.every((seg, i) => p[i] === '*' || p[i] === seg));
+
+/** Lists kept in time order after merging, by this field. */
+const ORDER_BY: Record<string, string> = { sessions: 'at', trash: 'at', notes: 'at' };
+
+function mergeValue(b: unknown, m: unknown, t: unknown, path: string[]): unknown {
+  /* Counts add both sides' changes, even when both happen to reach the same number (one session each). */
+  if (typeof m === 'number' && typeof t === 'number' && additive(path)) {
+    if (typeof b !== 'number') return Math.max(m, t);
+    return Math.max(0, m + t - b);
+  }
+  const counts = b !== undefined && countsInside(path) && (isObj(m) || Array.isArray(m));
+  if (!counts && same(m, t)) return m;
+  if (b !== undefined && same(m, b)) return t;
+  if (b !== undefined && same(t, b)) return m;
+  /* Both sides changed it (or there is no base). */
+  if (m === undefined) return t;
+  if (t === undefined) return m;
+  if (hasIds(m) && hasIds(t) && (b === undefined || hasIds(b))) return mergeList(b as { id: string }[] | undefined, m, t, path);
+  if (isObj(m) && isObj(t)) return mergeObject(isObj(b) ? b : undefined, m, t, path);
+  return m;
+}
+
+function mergeObject(
+  b: Record<string, unknown> | undefined,
+  m: Record<string, unknown>,
+  t: Record<string, unknown>,
+  path: string[]
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const keys = [...new Set([...Object.keys(m), ...Object.keys(t)])];
+  for (const k of keys) {
+    const inM = k in m;
+    const inT = k in t;
+    const bv = b?.[k];
+    if (inM && inT) out[k] = mergeValue(bv, m[k], t[k], [...path, k]);
+    else if (inM) {
+      /* Only here: added here, or removed there. Removed there and unchanged here: removed. */
+      if (b && k in b && same(m[k], bv) && !additive([...path, k])) continue;
+      out[k] = m[k];
+    } else {
+      if (b && k in b && same(t[k], bv) && !additive([...path, k])) continue;
+      out[k] = t[k];
+    }
+  }
+  return out;
+}
+
+function mergeList<T extends { id: string }>(b: T[] | undefined, m: T[], t: T[], path: string[]): T[] {
+  const base = new Map((b || []).map((x) => [x.id, x]));
+  const mine = new Map(m.map((x) => [x.id, x]));
+  const theirs = new Map(t.map((x) => [x.id, x]));
+  const item = [...path, '[]'];
+  const pick = (id: string): T | null => {
+    const bx = base.get(id);
+    const mx = mine.get(id);
+    const tx = theirs.get(id);
+    if (mx && tx) return mergeValue(bx, mx, tx, item) as T;
+    const only = mx || tx;
+    if (!only) return null;
+    /* In the base, and one side deleted it: gone, unless the other side changed it since. */
+    if (bx && same(only, bx)) return null;
+    return only;
+  };
+  const out: T[] = [];
+  const seen = new Set<string>();
+  for (const x of [...m, ...t]) {
+    if (seen.has(x.id)) continue;
+    seen.add(x.id);
+    const v = pick(x.id);
+    if (v) out.push(v);
+  }
+  const by = path.length === 1 ? ORDER_BY[path[0]] : undefined;
+  if (by) out.sort((a, c) => ((a as unknown as Record<string, number>)[by] ?? 0) - ((c as unknown as Record<string, number>)[by] ?? 0));
+  return out;
+}
+
+/* ---------- the first sync: no base yet ---------- */
+
+/** What both sides hold: lists cut to the items with ids on both sides, objects to the keys on both sides. Theirs' values, so this device's win where they differ. */
+function common(m: unknown, t: unknown): unknown {
+  if (hasIds(t) && hasIds(m)) {
+    const mine = new Map(m.map((x) => [x.id, x]));
+    return t.filter((x) => mine.has(x.id)).map((x) => common(mine.get(x.id), x));
+  }
+  if (isObj(t) && isObj(m)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(t)) if (k in m) out[k] = common(m[k], v);
+    return out;
+  }
+  return structuredClone(t);
+}
+
+/** Per day (and per habit): the minutes and sessions only one side has. */
+type Extra = { min: Record<string, number>; n: Record<string, number>; habit: Record<string, { min: Record<string, number>; n: Record<string, number> }>; misc: Record<string, number>; petals: number };
+function extra(only: Session[], all: Session[]): Extra {
+  const out: Extra = { min: {}, n: {}, habit: {}, misc: {}, petals: 0 };
+  const ids = new Set(only.map((s) => s.id));
+  for (const s of only) {
+    const d = day(new Date(s.at));
+    out.min[d] = (out.min[d] ?? 0) + s.m;
+    out.n[d] = (out.n[d] ?? 0) + 1;
+    if (s.h) {
+      const h = (out.habit[s.h] ??= { min: {}, n: {} });
+      h.min[d] = (h.min[d] ?? 0) + s.m;
+      h.n[d] = (h.n[d] ?? 0) + 1;
+    } else out.misc[d] = (out.misc[d] ?? 0) + 1;
+    /* Sessions added by hand afterwards earn no petals; a timed one earns its minutes. */
+    if (!s.added) out.petals += s.m;
+  }
+  /* The day's bonus went with the device's first timed session that day; count it when that one is this side's own. */
+  const first = new Map<string, Session>();
+  for (const s of all) {
+    if (s.added) continue;
+    const d = day(new Date(s.at));
+    const f = first.get(d);
+    if (!f || s.at < f.at) first.set(d, s);
+  }
+  for (const s of first.values()) if (ids.has(s.id)) out.petals += DAILY_BONUS;
+  return out;
+}
+
+/**
+ * The shared part of a count: whatever is left on each side after taking off what only that side did, the
+ * larger of the two (so anything unsure is counted once, never twice), and never more than either side has.
+ */
+const sharedPart = (a: number, onlyA: number, b: number, onlyB: number): number => Math.max(0, Math.min(a, b, Math.max(a - onlyA, b - onlyB)));
+
+/**
+ * A stand-in base for two devices that haven't synced before, worked out from what they both hold. With it the
+ * usual merge adds up both sides' own progress: petals, minutes, ticks and sessions done on each device count,
+ * and anything both already had (from one backup, say) counts once.
+ */
+export function estimateBase(mine: SyncData, theirs: SyncData, combined: string[] = []): SyncData {
+  const base = common(mine, theirs) as SyncData;
+  const mIds = new Set(mine.sessions.map((s) => s.id));
+  const tIds = new Set(theirs.sessions.map((s) => s.id));
+  const xm = extra(mine.sessions.filter((s) => !tIds.has(s.id)), mine.sessions);
+  const xt = extra(theirs.sessions.filter((s) => !mIds.has(s.id)), theirs.sessions);
+  /*
+   * Two devices that share no session, note or habit (other than habits combined just now) were used on their
+   * own from the start: all of each one's counts are their own, so they simply add up.
+   */
+  const ids = (d: SyncData) => new Set([...d.sessions, ...d.notes, ...d.habits.filter((h) => !combined.includes(h.id))].map((x) => x.id));
+  const mAll = ids(mine);
+  const related = [...ids(theirs)].some((id) => mAll.has(id));
+  const shared = (a: number, onlyA: number, b: number, onlyB: number) => (related ? sharedPart(a, onlyA, b, onlyB) : 0);
+  base.petals = shared(mine.petals, xm.petals, theirs.petals, xt.petals);
+  base.count = related ? Math.min(mine.count, theirs.count) : 0;
+  for (const d of Object.keys(base.log)) {
+    const m = mine.log[d];
+    const t = theirs.log[d];
+    base.log[d] = { min: shared(m.min, xm.min[d] ?? 0, t.min, xt.min[d] ?? 0), n: shared(m.n, xm.n[d] ?? 0, t.n, xt.n[d] ?? 0) };
+  }
+  for (const d of Object.keys(base.misc)) base.misc[d] = shared(mine.misc[d], xm.misc[d] ?? 0, theirs.misc[d], xt.misc[d] ?? 0);
+  for (const h of base.habits) {
+    const m = mine.habits.find((x) => x.id === h.id);
+    const t = theirs.habits.find((x) => x.id === h.id);
+    if (!m || !t) continue;
+    for (const d of Object.keys(h.days)) h.days[d] = shared(m.days[d] ?? 0, xm.habit[h.id]?.n[d] ?? 0, t.days[d] ?? 0, xt.habit[h.id]?.n[d] ?? 0);
+    for (const d of Object.keys(h.min ?? {})) h.min[d] = shared(m.min?.[d] ?? 0, xm.habit[h.id]?.min[d] ?? 0, t.min?.[d] ?? 0, xt.habit[h.id]?.min[d] ?? 0);
+  }
+  /* Recently deleted habits: whatever both have counts once. */
+  for (const x of base.trash) {
+    if (x.kind !== 'habit') continue;
+    const m = mine.trash.find((y) => y.id === x.id);
+    const t = theirs.trash.find((y) => y.id === x.id);
+    if (m?.kind !== 'habit' || t?.kind !== 'habit') continue;
+    for (const d of Object.keys(x.habit.days)) x.habit.days[d] = Math.min(m.habit.days[d] ?? 0, t.habit.days[d] ?? 0);
+    for (const d of Object.keys(x.habit.min ?? {})) x.habit.min[d] = Math.min(m.habit.min?.[d] ?? 0, t.habit.min?.[d] ?? 0);
+  }
+  return base;
+}
+
+/** Habits with the same name on both devices that are separate habits (made on each device on its own). */
+export function sameNamed(mine: SyncData, theirs: SyncData): { mine: string; theirs: string; name: string }[] {
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const tIds = new Set(theirs.habits.map((h) => h.id));
+  const mIds = new Set(mine.habits.map((h) => h.id));
+  const out: { mine: string; theirs: string; name: string }[] = [];
+  for (const m of mine.habits) {
+    if (tIds.has(m.id)) continue;
+    const t = theirs.habits.find((x) => !mIds.has(x.id) && norm(x.name) === norm(m.name) && !out.some((o) => o.theirs === x.id));
+    if (t) out.push({ mine: m.id, theirs: t.id, name: m.name });
+  }
+  return out;
+}
+
+/** Theirs with some of its habits renamed to this device's ids, so each pair becomes one habit when merged. */
+export function combineHabits(theirs: SyncData, pairs: Record<string, string>): SyncData {
+  const t = structuredClone(theirs);
+  const to = (id: string) => pairs[id] ?? id;
+  for (const h of t.habits) h.id = to(h.id);
+  for (const s of t.sessions) s.h = to(s.h);
+  for (const n of t.notes) n.h = to(n.h);
+  for (const x of t.trash) {
+    if (x.kind === 'habit') x.habit.id = to(x.habit.id);
+    else if (x.kind === 'note') x.note.h = to(x.note.h);
+    else x.session.h = to(x.session.h);
+  }
+  return t;
+}
+
+/** Combine base, mine and theirs into one. `base` is null when there is no shared base yet (see estimateBase). */
+export function merge(base: SyncData | null, mine: SyncData, theirs: SyncData, combined: string[] = []): SyncData {
+  const b = base ?? estimateBase(mine, theirs, combined);
+  const out = mergeObject(
+    b as unknown as Record<string, unknown> | undefined,
+    mine as unknown as Record<string, unknown>,
+    theirs as unknown as Record<string, unknown>,
+    []
+  ) as unknown as SyncData;
+  /* Something changed on one side while it was deleted on the other is back in use: it leaves Recently deleted. */
+  const active = new Set([...out.habits.map((x) => x.id), ...out.notes.map((x) => x.id), ...out.sessions.map((x) => x.id)]);
+  out.trash = out.trash.filter((x) =>
+    x.kind === 'habit' ? !active.has(x.habit.id) : x.kind === 'note' ? !active.has(x.note.id) : !active.has(x.session.id)
+  );
+  return out;
+}

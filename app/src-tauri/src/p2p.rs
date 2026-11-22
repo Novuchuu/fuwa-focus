@@ -1,0 +1,1049 @@
+//! Syncing with a paired device over the home Wi-Fi, with no server or account.
+//!
+//! The PC "hosts": it listens on the local network. The phone connects to it. Pairing happens once:
+//!
+//! 1. The PC shows a QR code (a `fuwafocus://pair?...` link with its address, port, the fingerprint of its key
+//!    and a 6-digit code) and the same 6 digits as text. The code works once, for two minutes, with three tries.
+//! 2. The phone connects and both run SPAKE2 with the code, so they get a shared secret without ever sending
+//!    the code, and a listener on the network can't test guesses offline.
+//! 3. That secret goes into a Noise handshake (XXpsk3), in which each side also proves its long-term key.
+//!    From the QR link, the phone also checks that the PC's key is the one it was shown.
+//! 4. The PC asks "Pair with <phone>?". On yes, each side saves the other's key.
+//!
+//! After that, every sync is a Noise XX handshake whose other side must be a saved key: anything else is cut off.
+//! Everything after the handshake is encrypted (ChaCha20-Poly1305).
+//!
+//! A sync, driven by the phone:
+//!   phone → PC   hello (fingerprint of the phone's copy of their last shared data)
+//!   PC → phone   the PC's data and its fingerprint of that shared data
+//!   (the phone merges, in the page: sync.ts)
+//!   phone → PC   the merged data; the PC's page applies it
+//!   both         lists of pictures and sounds; each sends the other what it's missing (newest wins)
+//!
+//! Finding the PC again later: the phone tries the address it last used, then asks the local network
+//! (a UDP broadcast that only the paired PC answers in a useful way; it reveals nothing but its id and port).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::mine;
+
+pub const TCP_PORT: u16 = 47321;
+pub const DISCOVERY_PORT: u16 = 47322;
+const PAIR_NOISE: &str = "Noise_XXpsk3_25519_ChaChaPoly_SHA256";
+const SYNC_NOISE: &str = "Noise_XX_25519_ChaChaPoly_SHA256";
+/// How long a pairing code works, and how many wrong tries end it.
+pub const PAIR_SECONDS: u64 = 120;
+const PAIR_TRIES: u32 = 3;
+/// Largest single message (the data, or one picture or sound). Sounds may be long, so this is generous.
+const MAX_MESSAGE: usize = 1 << 30;
+/// Noise messages are at most 65535 bytes; plaintext goes in pieces that leave room for the tag.
+const CHUNK: usize = 65_000;
+const IO_TIMEOUT: Duration = Duration::from_secs(20);
+
+pub type Res<T> = Result<T, String>;
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn random<const N: usize>() -> Res<[u8; N]> {
+    let mut b = [0u8; N];
+    getrandom::getrandom(&mut b).map_err(err)?;
+    Ok(b)
+}
+
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+}
+
+/* ---------- this device's key and its paired devices ---------- */
+
+/// This device's long-term key. Its public half identifies the device to others.
+pub struct Keys {
+    private: Vec<u8>,
+    pub public: Vec<u8>,
+}
+
+/// A short id for a device: the start of the SHA-256 of its public key.
+pub fn device_id(public: &[u8]) -> String {
+    hex(&Sha256::digest(public)[..8])
+}
+
+impl Keys {
+    pub fn id(&self) -> String {
+        device_id(&self.public)
+    }
+}
+
+/// Load this device's key from `dir/identity.key` (private then public half), making one the first time.
+pub fn keys(dir: &Path) -> Res<Keys> {
+    let path = dir.join("identity.key");
+    if let Ok(b) = std::fs::read(&path) {
+        if b.len() == 64 {
+            return Ok(Keys { private: b[..32].to_vec(), public: b[32..].to_vec() });
+        }
+    }
+    let kp = snow::Builder::new(SYNC_NOISE.parse().map_err(err)?).generate_keypair().map_err(err)?;
+    std::fs::create_dir_all(dir).map_err(err)?;
+    let tmp = dir.join("identity.key.tmp");
+    std::fs::write(&tmp, [kp.private.as_slice(), kp.public.as_slice()].concat()).map_err(err)?;
+    std::fs::rename(&tmp, &path).map_err(err)?;
+    Ok(Keys { private: kp.private, public: kp.public })
+}
+
+/// A device this one is paired with.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Peer {
+    pub id: String,
+    pub name: String,
+    /// Its public key, hex.
+    pub key: String,
+    /// Where it was last reached (the phone keeps the PC's; the PC keeps 0 for the port).
+    pub host: String,
+    pub port: u16,
+    /// Last successful sync (ms), 0 if never.
+    pub last: u64,
+}
+
+fn peers_path(dir: &Path) -> PathBuf {
+    dir.join("peers.json")
+}
+
+pub fn peers(dir: &Path) -> Vec<Peer> {
+    std::fs::read(peers_path(dir))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<Peer>>(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_peers(dir: &Path, list: &[Peer]) -> Res<()> {
+    std::fs::create_dir_all(dir).map_err(err)?;
+    let tmp = dir.join("peers.json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(list).map_err(err)?).map_err(err)?;
+    std::fs::rename(&tmp, peers_path(dir)).map_err(err)
+}
+
+pub fn remember(dir: &Path, p: Peer) -> Res<()> {
+    let mut list = peers(dir);
+    list.retain(|x| x.id != p.id);
+    list.push(p);
+    save_peers(dir, &list)
+}
+
+pub fn forget(dir: &Path, id: &str) -> Res<()> {
+    let mut list = peers(dir);
+    list.retain(|x| x.id != id);
+    save_peers(dir, &list)?;
+    let _ = std::fs::remove_file(base_path(dir, id));
+    Ok(())
+}
+
+fn touch(dir: &Path, id: &str, host: Option<(String, u16)>) {
+    let mut list = peers(dir);
+    if let Some(p) = list.iter_mut().find(|p| p.id == id) {
+        p.last = now_ms();
+        if let Some((h, port)) = host {
+            p.host = h;
+            p.port = port;
+        }
+        let _ = save_peers(dir, &list);
+    }
+}
+
+/* ---------- the shared base (the data as it stood after the last sync with a device) ---------- */
+
+fn safe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn base_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("base-{id}.json"))
+}
+
+pub fn read_base(dir: &Path, id: &str) -> Option<String> {
+    if !safe_id(id) {
+        return None;
+    }
+    std::fs::read_to_string(base_path(dir, id)).ok()
+}
+
+/// A fingerprint of the base, so both sides can tell whether they saved the same one.
+fn base_fp(dir: &Path, id: &str) -> String {
+    read_base(dir, id).map(|b| hex(&Sha256::digest(b.as_bytes()))).unwrap_or_default()
+}
+
+pub fn write_base(dir: &Path, id: &str, data: &str) -> Res<()> {
+    if !safe_id(id) {
+        return Err("bad device id".into());
+    }
+    std::fs::create_dir_all(dir).map_err(err)?;
+    let tmp = dir.join(format!("base-{id}.json.tmp"));
+    std::fs::write(&tmp, data).map_err(err)?;
+    std::fs::rename(&tmp, base_path(dir, id)).map_err(err)
+}
+
+/* ---------- the encrypted channel ---------- */
+
+fn write_frame(s: &mut TcpStream, b: &[u8]) -> Res<()> {
+    let len = u32::try_from(b.len()).map_err(err)?;
+    s.write_all(&len.to_be_bytes()).map_err(err)?;
+    s.write_all(b).map_err(err)
+}
+
+fn read_frame(s: &mut TcpStream, max: usize) -> Res<Vec<u8>> {
+    let mut len = [0u8; 4];
+    s.read_exact(&mut len).map_err(err)?;
+    let len = u32::from_be_bytes(len) as usize;
+    if len > max {
+        return Err("message too large".into());
+    }
+    let mut b = vec![0u8; len];
+    s.read_exact(&mut b).map_err(err)?;
+    Ok(b)
+}
+
+/// A connection after the handshake: everything sent is encrypted and authenticated.
+pub struct Chan {
+    s: TcpStream,
+    noise: snow::TransportState,
+    /// The other side's public key, as proven in the handshake.
+    pub remote: Vec<u8>,
+}
+
+impl Chan {
+    fn send_raw(&mut self, data: &[u8]) -> Res<()> {
+        let mut buf = vec![0u8; 65_535];
+        let total = (data.len() as u64).to_be_bytes();
+        let n = self.noise.write_message(&total, &mut buf).map_err(err)?;
+        write_frame(&mut self.s, &buf[..n])?;
+        for piece in data.chunks(CHUNK) {
+            let n = self.noise.write_message(piece, &mut buf).map_err(err)?;
+            write_frame(&mut self.s, &buf[..n])?;
+        }
+        Ok(())
+    }
+
+    fn recv_raw(&mut self) -> Res<Vec<u8>> {
+        let mut buf = vec![0u8; 65_535];
+        let f = read_frame(&mut self.s, 65_535)?;
+        let n = self.noise.read_message(&f, &mut buf).map_err(err)?;
+        let total: [u8; 8] = buf[..n].try_into().map_err(|_| "bad message".to_string())?;
+        let total = u64::from_be_bytes(total) as usize;
+        if total > MAX_MESSAGE {
+            return Err("message too large".into());
+        }
+        let mut out = Vec::with_capacity(total.min(16 << 20));
+        while out.len() < total {
+            let f = read_frame(&mut self.s, 65_535)?;
+            let n = self.noise.read_message(&f, &mut buf).map_err(err)?;
+            out.extend_from_slice(&buf[..n]);
+            if out.len() > total {
+                return Err("bad message".into());
+            }
+        }
+        Ok(out)
+    }
+
+    /// Send a message: a small JSON header and an optional body of raw bytes.
+    pub fn send(&mut self, head: &Value, body: &[u8]) -> Res<()> {
+        let h = serde_json::to_vec(head).map_err(err)?;
+        let mut m = Vec::with_capacity(4 + h.len() + body.len());
+        m.extend_from_slice(&(h.len() as u32).to_be_bytes());
+        m.extend_from_slice(&h);
+        m.extend_from_slice(body);
+        self.send_raw(&m)
+    }
+
+    pub fn recv(&mut self) -> Res<(Value, Vec<u8>)> {
+        let m = self.recv_raw()?;
+        if m.len() < 4 {
+            return Err("bad message".into());
+        }
+        let hl = u32::from_be_bytes(m[..4].try_into().unwrap()) as usize;
+        if 4 + hl > m.len() || hl > 1 << 20 {
+            return Err("bad message".into());
+        }
+        let head: Value = serde_json::from_slice(&m[4..4 + hl]).map_err(err)?;
+        Ok((head, m[4 + hl..].to_vec()))
+    }
+
+    /// Receive a message and check its type.
+    fn expect(&mut self, t: &str) -> Res<(Value, Vec<u8>)> {
+        let (h, b) = self.recv()?;
+        match h.get("t").and_then(Value::as_str) {
+            Some(x) if x == t => Ok((h, b)),
+            Some("no") => Err("The other device said no.".into()),
+            Some("busy") => Err("The other device is busy. Try again in a moment.".into()),
+            Some("error") => Err(h.get("msg").and_then(Value::as_str).unwrap_or("Sync failed.").to_string()),
+            _ => Err("Unexpected reply.".into()),
+        }
+    }
+}
+
+fn handshake(mut s: TcpStream, keys: &Keys, psk: Option<&[u8; 32]>, initiator: bool) -> Res<Chan> {
+    s.set_read_timeout(Some(IO_TIMEOUT)).map_err(err)?;
+    s.set_write_timeout(Some(IO_TIMEOUT)).map_err(err)?;
+    let pattern = if psk.is_some() { PAIR_NOISE } else { SYNC_NOISE };
+    let mut b = snow::Builder::new(pattern.parse().map_err(err)?).local_private_key(&keys.private).map_err(err)?;
+    if let Some(k) = psk {
+        b = b.psk(3, k).map_err(err)?;
+    }
+    let mut hs = if initiator { b.build_initiator() } else { b.build_responder() }.map_err(err)?;
+    let mut buf = vec![0u8; 65_535];
+    let mut payload = vec![0u8; 65_535];
+    // XX: -> e ; <- e, ee, s, es ; -> s, se (+ psk)
+    if initiator {
+        let n = hs.write_message(&[], &mut buf).map_err(err)?;
+        write_frame(&mut s, &buf[..n])?;
+        let f = read_frame(&mut s, 65_535)?;
+        hs.read_message(&f, &mut payload).map_err(|_| "Couldn't connect securely.".to_string())?;
+        let n = hs.write_message(&[], &mut buf).map_err(err)?;
+        write_frame(&mut s, &buf[..n])?;
+    } else {
+        let f = read_frame(&mut s, 65_535)?;
+        hs.read_message(&f, &mut payload).map_err(err)?;
+        let n = hs.write_message(&[], &mut buf).map_err(err)?;
+        write_frame(&mut s, &buf[..n])?;
+        let f = read_frame(&mut s, 65_535)?;
+        hs.read_message(&f, &mut payload).map_err(|_| "Couldn't connect securely.".to_string())?;
+    }
+    let remote = hs.get_remote_static().ok_or("no key")?.to_vec();
+    let noise = hs.into_transport_mode().map_err(err)?;
+    Ok(Chan { s, noise, remote })
+}
+
+const WRONG_CODE: &str = "That code didn't work. Check it and try again.";
+const EXPIRED: &str = "That code has run out. Show a new one on the PC.";
+
+fn tagged(key: &[u8], label: &[u8]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(label);
+    h.update(key);
+    h.finalize().into()
+}
+
+/// SPAKE2 with the pairing code: both sides end up with the same secret only if they used the same code, and
+/// someone watching the network learns nothing they could use to test guesses. Each side then proves it got the
+/// same secret (the PC first), so a wrong code is caught here. The result keys the Noise handshake.
+fn spake(s: &mut TcpStream, code: &str, phone: bool) -> Res<[u8; 32]> {
+    use spake2::{Ed25519Group, Identity, Password, Spake2};
+    let (a, b) = (Identity::new(b"fuwa-focus phone"), Identity::new(b"fuwa-focus pc"));
+    let pw = Password::new(code.as_bytes());
+    let (state, out) = if phone { Spake2::<Ed25519Group>::start_a(&pw, &a, &b) } else { Spake2::<Ed25519Group>::start_b(&pw, &a, &b) };
+    write_frame(s, &out)?;
+    let theirs = read_frame(s, 1024)?;
+    if phone && theirs == b"NOPE" {
+        return Err(EXPIRED.into());
+    }
+    let key = state.finish(&theirs).map_err(|_| WRONG_CODE.to_string())?;
+    let (pc, ph) = (tagged(&key, b"fuwa pc proof"), tagged(&key, b"fuwa phone proof"));
+    if phone {
+        if read_frame(s, 64)? != pc {
+            return Err(WRONG_CODE.into());
+        }
+        write_frame(s, &ph)?;
+    } else {
+        write_frame(s, &pc)?;
+        if read_frame(s, 64)? != ph {
+            return Err(WRONG_CODE.into());
+        }
+    }
+    Ok(tagged(&key, b"fuwa noise psk"))
+}
+
+/* ---------- pictures and sounds ---------- */
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct MediaItem {
+    pub key: String,
+    pub kind: String,
+    pub hash: String,
+    pub changed: u64,
+}
+
+fn media_list(dir: &Path) -> Vec<MediaItem> {
+    mine::list_detailed(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(e, hash, changed)| MediaItem { key: e.key, kind: e.kind, hash, changed })
+        .collect()
+}
+
+/// What to send and what to ask for, given both lists and the keys the merged data uses.
+fn plan(mine_list: &[MediaItem], theirs: &[MediaItem], wanted: &[String]) -> (Vec<String>, Vec<String>) {
+    let (mut send, mut fetch) = (Vec::new(), Vec::new());
+    for k in wanted {
+        let m = mine_list.iter().find(|x| &x.key == k);
+        let t = theirs.iter().find(|x| &x.key == k);
+        match (m, t) {
+            (Some(_), None) => send.push(k.clone()),
+            (None, Some(_)) => fetch.push(k.clone()),
+            (Some(a), Some(b)) if a.hash != b.hash => {
+                if a.changed >= b.changed {
+                    send.push(k.clone())
+                } else {
+                    fetch.push(k.clone())
+                }
+            }
+            _ => {}
+        }
+    }
+    (send, fetch)
+}
+
+fn send_files(c: &mut Chan, media: &Path, keys: &[String]) -> Res<usize> {
+    let list = media_list(media);
+    let mut n = 0;
+    for k in keys {
+        let Some(item) = list.iter().find(|x| &x.key == k) else { continue };
+        let Ok(bytes) = mine::get(media, k) else { continue };
+        c.send(&json!({"t": "file", "key": k, "kind": item.kind}), &bytes)?;
+        n += 1;
+    }
+    c.send(&json!({"t": "end"}), &[])?;
+    Ok(n)
+}
+
+fn recv_files(c: &mut Chan, media: &Path, allowed: &[String], room: impl Fn() -> Option<u64>) -> Res<usize> {
+    let mut n = 0;
+    loop {
+        let (h, body) = c.recv()?;
+        match h.get("t").and_then(Value::as_str) {
+            Some("end") => return Ok(n),
+            Some("file") => {
+                let key = h.get("key").and_then(Value::as_str).unwrap_or("");
+                let kind = h.get("kind").and_then(Value::as_str).unwrap_or("");
+                // Only what was asked for (or agreed to be sent) is stored.
+                if allowed.iter().any(|k| k == key) && mine::put(media, key, kind, &body, room()).is_ok() {
+                    n += 1;
+                }
+            }
+            _ => return Err("Unexpected reply.".into()),
+        }
+    }
+}
+
+/* ---------- the PC side ---------- */
+
+/// What the PC's page answers during pairing and syncing. In the app this goes to the page and waits for it;
+/// in tests it's a stand-in.
+pub trait Host: Send + Sync {
+    /// "Pair with <name>?" Blocks until answered (or times out with no).
+    fn pair_request(&self, id: &str, name: &str) -> bool;
+    /// The PC's synced data (JSON), after saving anything pending. None if it can't sync right now.
+    fn begin(&self, id: &str) -> Option<String>;
+    /// The merged data to apply; also becomes the new base. True once applied.
+    fn merged(&self, id: &str, data: String) -> bool;
+    /// Sync finished (pictures and sounds may have arrived).
+    fn done(&self, id: &str, ok: bool, files: usize);
+}
+
+/// The current pairing code on the PC, while the QR code is showing.
+#[derive(Clone)]
+struct Pairing {
+    code: String,
+    until: Instant,
+    misses: u32,
+}
+
+pub struct HostState {
+    pub dir: PathBuf,
+    pub media: PathBuf,
+    pub name: String,
+    /// The port it listens on (set by `listen`).
+    pub port: AtomicU16,
+    pairing: Mutex<Option<Pairing>>,
+    pub stop: AtomicBool,
+}
+
+/// What the PC shows while pairing: the link in the QR code, the code itself and the picture of the QR code.
+#[derive(Serialize, Debug)]
+pub struct PairOffer {
+    pub link: String,
+    pub code: String,
+    pub svg: String,
+    pub seconds: u64,
+}
+
+impl HostState {
+    /// Start accepting one pairing for PAIR_SECONDS. Returns what to show.
+    pub fn offer(&self, keys: &Keys) -> Res<PairOffer> {
+        let r = random::<4>()?;
+        let code = format!("{:06}", u32::from_be_bytes(r) % 1_000_000);
+        *self.pairing.lock().unwrap() = Some(Pairing { code: code.clone(), until: Instant::now() + Duration::from_secs(PAIR_SECONDS), misses: 0 });
+        let ip = lan_ip().ok_or("This PC isn't on a network right now.")?;
+        let link = format!(
+            "fuwafocus://pair?h={ip}&p={}&k={}&c={code}&n={}",
+            self.port.load(Ordering::Relaxed),
+            hex(&Sha256::digest(&keys.public)[..16]),
+            urlencode(&self.name)
+        );
+        let svg = qrcode::QrCode::new(link.as_bytes())
+            .map_err(err)?
+            .render::<qrcode::render::svg::Color>()
+            .min_dimensions(240, 240)
+            .dark_color(qrcode::render::svg::Color("#2c2b36"))
+            .light_color(qrcode::render::svg::Color("#ffffff"))
+            .build();
+        Ok(PairOffer { link, code, svg, seconds: PAIR_SECONDS })
+    }
+
+    pub fn cancel_offer(&self) {
+        *self.pairing.lock().unwrap() = None;
+    }
+
+    fn current_code(&self) -> Option<String> {
+        let mut g = self.pairing.lock().unwrap();
+        match g.as_ref() {
+            Some(p) if Instant::now() < p.until => Some(p.code.clone()),
+            _ => {
+                *g = None;
+                None
+            }
+        }
+    }
+
+    fn offering(&self) -> bool {
+        self.pairing.lock().unwrap().as_ref().is_some_and(|p| Instant::now() < p.until)
+    }
+
+    fn missed(&self) {
+        let mut g = self.pairing.lock().unwrap();
+        if let Some(p) = g.as_mut() {
+            p.misses += 1;
+            if p.misses >= PAIR_TRIES {
+                *g = None;
+            }
+        }
+    }
+}
+
+pub fn host_state(dir: PathBuf, media: PathBuf, name: String) -> Arc<HostState> {
+    Arc::new(HostState { dir, media, name, port: AtomicU16::new(0), pairing: Mutex::new(None), stop: AtomicBool::new(false) })
+}
+
+/// Listen for paired devices (and pairings while a code is showing). Returns the port actually used.
+pub fn listen(state: Arc<HostState>, ui: Arc<dyn Host>, keys: Keys, port: u16) -> Res<u16> {
+    let listener = TcpListener::bind(("0.0.0.0", port)).or_else(|_| TcpListener::bind(("0.0.0.0", 0))).map_err(err)?;
+    let port = listener.local_addr().map_err(err)?.port();
+    state.port.store(port, Ordering::Relaxed);
+    let keys = Arc::new(keys);
+    let st = state.clone();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            if st.stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let Ok(s) = conn else { continue };
+            // One device at a time keeps it simple; a second waits for the first to finish.
+            let _ = serve(&st, ui.as_ref(), &keys, s);
+        }
+    });
+    Ok(port)
+}
+
+/// Answer "where is the Fuwa Focus PC?" broadcasts with this PC's id, port and whether it's showing a pairing code.
+pub fn answer_discovery(state: Arc<HostState>, id: String, port: u16) -> Res<()> {
+    let sock = UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)).map_err(err)?;
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 64];
+        while !state.stop.load(Ordering::Relaxed) {
+            if let Ok((n, from)) = sock.recv_from(&mut buf) {
+                if &buf[..n] == b"FUWA?1" && is_local(from.ip()) {
+                    let flag = if state.offering() { "pairing" } else { "-" };
+                    let _ = sock.send_to(format!("FUWA!1 {id} {port} {flag}").as_bytes(), from);
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
+fn serve(st: &HostState, ui: &dyn Host, keys: &Keys, mut s: TcpStream) -> Res<()> {
+    s.set_read_timeout(Some(IO_TIMEOUT)).map_err(err)?;
+    let peer_ip = s.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let mode = read_frame(&mut s, 16)?;
+    match mode.as_slice() {
+        b"PAIR" => {
+            let Some(code) = st.current_code() else {
+                // Read the phone's opening so it gets the answer rather than a cut connection.
+                let _ = read_frame(&mut s, 1024);
+                let _ = write_frame(&mut s, b"NOPE");
+                return Err("not pairing".into());
+            };
+            let psk = match spake(&mut s, &code, false) {
+                Ok(k) => k,
+                Err(e) => {
+                    st.missed();
+                    return Err(e);
+                }
+            };
+            let mut c = handshake(s, keys, Some(&psk), false)?;
+            let (h, _) = c.expect("hello")?;
+            let name: String = h.get("name").and_then(Value::as_str).unwrap_or("Phone").chars().take(60).collect();
+            let id = device_id(&c.remote);
+            st.cancel_offer();
+            if !ui.pair_request(&id, &name) {
+                c.send(&json!({"t": "no"}), &[])?;
+                return Ok(());
+            }
+            remember(&st.dir, Peer { id: id.clone(), name, key: hex(&c.remote), host: peer_ip, port: 0, last: 0 })?;
+            c.send(&json!({"t": "paired", "name": st.name, "id": keys.id()}), &[])?;
+            Ok(())
+        }
+        b"SYNC" => {
+            let mut c = handshake(s, keys, None, false)?;
+            let id = device_id(&c.remote);
+            let known = peers(&st.dir).into_iter().find(|p| p.id == id && unhex(&p.key).as_deref() == Some(&c.remote[..]));
+            if known.is_none() {
+                let _ = c.send(&json!({"t": "error", "msg": "This PC doesn't know your phone any more. Pair again."}), &[]);
+                return Err("unknown device".into());
+            }
+            let result = host_sync(st, ui, &mut c, &id);
+            ui.done(&id, result.is_ok(), *result.as_ref().unwrap_or(&0));
+            if result.is_ok() {
+                touch(&st.dir, &id, Some((peer_ip, 0)));
+            }
+            result.map(|_| ())
+        }
+        _ => Err("bad request".into()),
+    }
+}
+
+fn host_sync(st: &HostState, ui: &dyn Host, c: &mut Chan, id: &str) -> Res<usize> {
+    c.expect("hello")?;
+    let Some(data) = ui.begin(id) else {
+        c.send(&json!({"t": "busy"}), &[])?;
+        return Err("busy".into());
+    };
+    c.send(&json!({"t": "data", "base": base_fp(&st.dir, id)}), data.as_bytes())?;
+    let (h, merged) = c.recv()?;
+    match h.get("t").and_then(Value::as_str) {
+        Some("merged") => {}
+        Some("cancel") => return Err("cancelled".into()),
+        _ => return Err("Unexpected reply.".into()),
+    }
+    let merged = String::from_utf8(merged).map_err(err)?;
+    if !ui.merged(id, merged.clone()) {
+        c.send(&json!({"t": "error", "msg": "The PC couldn't save the result."}), &[])?;
+        return Err("not applied".into());
+    }
+    write_base(&st.dir, id, &merged)?;
+    c.send(&json!({"t": "ok"}), &[])?;
+    // Pictures and sounds.
+    c.expect("media")?;
+    let mine_list = media_list(&st.media);
+    c.send(&json!({"t": "media", "list": mine_list}), &[])?;
+    let (h, _) = c.expect("plan")?;
+    let to_me: Vec<String> = serde_json::from_value(h.get("send").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+    let to_them: Vec<String> = serde_json::from_value(h.get("fetch").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+    let parent = st.media.parent().unwrap_or(&st.media).to_path_buf();
+    let got = recv_files(c, &st.media, &to_me, || crate::state::free_space(&parent))?;
+    let sent = send_files(c, &st.media, &to_them)?;
+    Ok(got + sent)
+}
+
+/* ---------- the phone side ---------- */
+
+/// What the QR code (or the code typed by hand) says about the PC.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Target {
+    pub host: String,
+    pub port: u16,
+    pub code: String,
+    /// Fingerprint of the PC's key, from the QR code ("" when the code was typed in).
+    pub key: String,
+    /// The PC's name, from the QR code, to show before pairing.
+    #[serde(default)]
+    pub name: String,
+}
+
+/// Only addresses on the local network (or this device): a link can't send the phone anywhere on the internet.
+pub fn is_local(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v) => v.is_private() || v.is_link_local() || v.is_loopback(),
+        std::net::IpAddr::V6(v) => v.is_loopback() || (v.segments()[0] & 0xfe00) == 0xfc00 || (v.segments()[0] & 0xffc0) == 0xfe80,
+    }
+}
+
+fn connect(host: &str, port: u16) -> Res<TcpStream> {
+    let addr: SocketAddr = host
+        .parse::<std::net::IpAddr>()
+        .ok()
+        .filter(|ip| is_local(*ip))
+        .map(|ip| SocketAddr::new(ip, port))
+        .ok_or("That address isn't on your local network.")?;
+    TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|_| "Couldn't reach the PC. Is it on the same Wi-Fi with Fuwa Focus open?".to_string())
+}
+
+/// Pair with a PC. Returns it once the PC said yes.
+pub fn pair(dir: &Path, keys: &Keys, t: &Target, my_name: &str) -> Res<Peer> {
+    if t.code.len() != 6 || !t.code.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("The code is 6 digits.".into());
+    }
+    let mut s = connect(&t.host, t.port)?;
+    s.set_read_timeout(Some(IO_TIMEOUT)).map_err(err)?;
+    write_frame(&mut s, b"PAIR")?;
+    let psk = spake(&mut s, &t.code, true)?;
+    let mut c = handshake(s, keys, Some(&psk), true).map_err(|_| "Couldn't connect securely.".to_string())?;
+    if !t.key.is_empty() && hex(&Sha256::digest(&c.remote)[..16]) != t.key {
+        return Err("That isn't the PC the code came from.".into());
+    }
+    c.send(&json!({"t": "hello", "name": my_name}), &[])?;
+    // The PC is asking its person "Pair with this phone?"; give them time.
+    c.s.set_read_timeout(Some(Duration::from_secs(120))).map_err(err)?;
+    let (h, _) = c.expect("paired")?;
+    let name: String = h.get("name").and_then(Value::as_str).unwrap_or("PC").chars().take(60).collect();
+    let p = Peer { id: device_id(&c.remote), name, key: hex(&c.remote), host: t.host.clone(), port: t.port, last: 0 };
+    remember(dir, p.clone())?;
+    Ok(p)
+}
+
+/// Ask the local network for a Fuwa Focus PC that `want(id, pairing)` accepts. Returns its address, port and id.
+fn ask_network(want: impl Fn(&str, bool) -> bool) -> Option<(String, u16, String)> {
+    let sock = UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    sock.set_broadcast(true).ok()?;
+    sock.set_read_timeout(Some(Duration::from_millis(400))).ok()?;
+    let until = Instant::now() + Duration::from_millis(1600);
+    let mut buf = [0u8; 128];
+    while Instant::now() < until {
+        let _ = sock.send_to(b"FUWA?1", ("255.255.255.255", DISCOVERY_PORT));
+        while let Ok((n, from)) = sock.recv_from(&mut buf) {
+            if !is_local(from.ip()) {
+                continue;
+            }
+            let msg = String::from_utf8_lossy(&buf[..n]).to_string();
+            let parts: Vec<&str> = msg.split(' ').collect();
+            if let ["FUWA!1", id, port, flag] = parts[..] {
+                if let Ok(port) = port.parse() {
+                    if safe_id(id) && want(id, flag == "pairing") {
+                        return Some((from.ip().to_string(), port, id.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Where a paired PC is now.
+pub fn discover(id: &str) -> Option<(String, u16)> {
+    ask_network(|x, _| x == id).map(|(h, p, _)| (h, p))
+}
+
+/// Pair with the PC on this network that's showing a code, from the code typed in by hand.
+pub fn pair_code(dir: &Path, keys: &Keys, code: &str, my_name: &str) -> Res<Peer> {
+    let (host, port, _) = ask_network(|_, pairing| pairing).ok_or("Couldn't find the PC. Is it on the same Wi-Fi, showing a code?")?;
+    pair(dir, keys, &Target { host, port, code: code.to_string(), key: String::new(), name: String::new() }, my_name)
+}
+
+/// An open sync with a PC, between getting its data and sending back the merged result.
+pub struct Session {
+    pub peer: Peer,
+    c: Chan,
+    host: (String, u16),
+}
+
+/// What the phone's page gets to merge.
+#[derive(Serialize, Debug)]
+pub struct Opened {
+    /// The PC's synced data (JSON).
+    pub data: String,
+    /// The data as both last agreed on it, when both still have the same copy; otherwise the merge keeps everything.
+    pub base: Option<String>,
+}
+
+pub fn open(dir: &Path, keys: &Keys, peer_id: &str) -> Res<(Session, Opened)> {
+    let peer = peers(dir).into_iter().find(|p| p.id == peer_id).ok_or("Not paired with that device.")?;
+    let key = unhex(&peer.key).ok_or("bad key")?;
+    let stream = match connect(&peer.host, peer.port) {
+        Ok(s) => Ok((s, (peer.host.clone(), peer.port))),
+        Err(e) => match discover(&peer.id) {
+            Some((h, p)) => connect(&h, p).map(|s| (s, (h, p))),
+            None => Err(e),
+        },
+    };
+    let (mut s, host) = stream?;
+    s.set_read_timeout(Some(IO_TIMEOUT)).map_err(err)?;
+    write_frame(&mut s, b"SYNC")?;
+    let mut c = handshake(s, keys, None, true)?;
+    if c.remote != key {
+        return Err("That isn't your paired PC.".into());
+    }
+    c.send(&json!({"t": "hello"}), &[])?;
+    // The PC saves first, which can take a moment.
+    let (h, data) = c.expect("data")?;
+    let theirs = h.get("base").and_then(Value::as_str).unwrap_or("");
+    let base = if !theirs.is_empty() && base_fp(dir, &peer.id) == theirs { read_base(dir, &peer.id) } else { None };
+    let data = String::from_utf8(data).map_err(err)?;
+    Ok((Session { peer, c, host }, Opened { data, base }))
+}
+
+/// Send the merged data. Once this returns, the PC has applied it, and the phone should apply it too.
+pub fn send_merged(s: &mut Session, merged: &str) -> Res<()> {
+    s.c.send(&json!({"t": "merged"}), merged.as_bytes())?;
+    s.c.expect("ok")?;
+    Ok(())
+}
+
+/// After the phone has applied and saved the merged data: remember it as the shared base, then swap pictures
+/// and sounds. `wanted` is every media key the merged data uses.
+///
+/// The base is only written here, after both sides saved, so if anything stops in between, the two bases
+/// differ and the next sync keeps everything rather than counting anything twice.
+pub fn finish(dir: &Path, media: &Path, mut s: Session, merged: &str, wanted: &[String]) -> Res<usize> {
+    write_base(dir, &s.peer.id, merged)?;
+    let mine_list = media_list(media);
+    s.c.send(&json!({"t": "media", "list": mine_list}), &[])?;
+    let (h, _) = s.c.expect("media")?;
+    let theirs: Vec<MediaItem> = serde_json::from_value(h.get("list").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+    let (send, fetch) = plan(&mine_list, &theirs, wanted);
+    s.c.send(&json!({"t": "plan", "send": send, "fetch": fetch}), &[])?;
+    let sent = send_files(&mut s.c, media, &send)?;
+    let parent = media.parent().unwrap_or(media).to_path_buf();
+    let got = recv_files(&mut s.c, media, &fetch, || crate::state::free_space(&parent))?;
+    touch(dir, &s.peer.id, Some(s.host.clone()));
+    Ok(sent + got)
+}
+
+pub fn cancel(mut s: Session) {
+    let _ = s.c.send(&json!({"t": "cancel"}), &[]);
+}
+
+/* ---------- small helpers ---------- */
+
+/// This PC's address on the local network (the one used to reach other networks; no traffic is sent).
+pub fn lan_ip() -> Option<String> {
+    let s = UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    s.connect(("192.0.2.1", 9)).ok()?;
+    let ip = s.local_addr().ok()?.ip();
+    if ip.is_unspecified() || ip.is_loopback() {
+        return None;
+    }
+    Some(ip.to_string())
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+fn urldecode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(x) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(x);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if b[i] == b'+' { b' ' } else { b[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Read a `fuwafocus://pair?...` link (from the QR code) into a target.
+pub fn parse_link(link: &str) -> Option<Target> {
+    let q = link.strip_prefix("fuwafocus://pair?")?;
+    let (mut host, mut port, mut code, mut key, mut name) = (None, None, None, String::new(), String::new());
+    for kv in q.split('&') {
+        let (k, v) = kv.split_once('=')?;
+        match k {
+            "h" => host = Some(v.to_string()),
+            "p" => port = v.parse().ok(),
+            "c" => code = Some(v.to_string()),
+            "k" => key = v.to_string(),
+            "n" => name = urldecode(v).chars().filter(|c| !c.is_control()).take(60).collect(),
+            _ => {}
+        }
+    }
+    let host = host?;
+    if !is_local(host.parse().ok()?) {
+        return None;
+    }
+    if !key.is_empty() && (key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return None;
+    }
+    let code: String = code?;
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(Target { host, port: port?, code, key, name })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("fuwa-p2p-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    struct Pc {
+        answer: bool,
+        data: Mutex<String>,
+        applied: Mutex<Option<String>>,
+    }
+    impl Host for Pc {
+        fn pair_request(&self, _id: &str, _name: &str) -> bool {
+            self.answer
+        }
+        fn begin(&self, _id: &str) -> Option<String> {
+            Some(self.data.lock().unwrap().clone())
+        }
+        fn merged(&self, _id: &str, data: String) -> bool {
+            *self.applied.lock().unwrap() = Some(data);
+            true
+        }
+        fn done(&self, _id: &str, _ok: bool, _files: usize) {}
+    }
+
+    fn start(name: &str, answer: bool) -> (Arc<HostState>, Arc<Pc>, PathBuf, u16, Keys) {
+        let dir = tmp(&format!("{name}-pc"));
+        let keys_pc = keys(&dir).unwrap();
+        let st = host_state(dir.join("sync"), dir.join("mine"), "Test PC".into());
+        let pc = Arc::new(Pc { answer, data: Mutex::new("{\"pc\":1}".into()), applied: Mutex::new(None) });
+        let port = listen(st.clone(), pc.clone(), keys(&dir).unwrap(), 0).unwrap();
+        (st, pc, dir, port, keys_pc)
+    }
+
+    #[test]
+    fn links_round_trip_and_bad_ones_are_refused() {
+        let t = parse_link("fuwafocus://pair?h=192.168.1.20&p=47321&k=00112233445566778899aabbccddeeff&c=123456&n=Desk%20PC").unwrap();
+        assert_eq!((t.host.as_str(), t.port, t.code.as_str(), t.name.as_str()), ("192.168.1.20", 47321, "123456", "Desk PC"));
+        // Not on the local network, or not a 6-digit code.
+        assert!(parse_link("fuwafocus://pair?h=8.8.8.8&p=1&c=123456").is_none());
+        assert!(parse_link("fuwafocus://pair?h=10.0.0.2&p=1&c=12a456").is_none());
+        assert!(parse_link("fuwafocus://pair?h=evil.example&p=1&c=1").is_none());
+        assert!(parse_link("https://pair?h=1.2.3.4&p=1&c=1").is_none());
+        assert!(parse_link("fuwafocus://pair?h=1.2.3.4&p=1&c=1&k=zz").is_none());
+    }
+
+    #[test]
+    fn pairs_syncs_and_swaps_files() {
+        let (st, pc, pcdir, port, pc_keys) = start("ok", true);
+        let offer = st.offer(&pc_keys).unwrap();
+        assert!(offer.svg.contains("<svg"));
+        // The link names this PC's network address; the test talks over this machine's own.
+        let q = offer.link.split('&').map(|kv| if kv.contains("h=") { "fuwafocus://pair?h=127.0.0.1".to_string() } else if kv.starts_with("p=") { format!("p={port}") } else { kv.to_string() });
+        let t = parse_link(&q.collect::<Vec<_>>().join("&")).unwrap();
+        assert_eq!(t.name, "Test PC");
+        let phone = tmp("ok-phone");
+        let phone_keys = keys(&phone).unwrap();
+        let peer = pair(&phone.join("sync"), &phone_keys, &t, "Pixel 8").unwrap();
+        assert_eq!(peer.name, "Test PC");
+        assert_eq!(peers(&st.dir).len(), 1);
+        assert_eq!(peers(&st.dir)[0].name, "Pixel 8");
+        // The code was used up.
+        assert!(pair(&phone.join("sync"), &phone_keys, &t, "Again").is_err());
+
+        // A picture on each side; both are used by the merged data.
+        // Bigger than one encrypted piece, so it arrives in several.
+        let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+        mine::put(&phone.join("mine"), "img:u-a:open", "image/png", &big, None).unwrap();
+        mine::put(&pcdir.join("mine"), "img:u-b:open", "image/webp", b"pc pic", None).unwrap();
+        let mut p = peers(&phone.join("sync"))[0].clone();
+        p.host = "127.0.0.1".into();
+        p.port = port;
+        remember(&phone.join("sync"), p.clone()).unwrap();
+        let (mut s, opened) = open(&phone.join("sync"), &phone_keys, &p.id).unwrap();
+        assert_eq!(opened.data, "{\"pc\":1}");
+        assert!(opened.base.is_none(), "nothing shared yet");
+        send_merged(&mut s, "{\"merged\":true}").unwrap();
+        let n = finish(&phone.join("sync"), &phone.join("mine"), s, "{\"merged\":true}", &["img:u-a:open".into(), "img:u-b:open".into()]).unwrap();
+        assert_eq!(n, 2);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(pc.applied.lock().unwrap().as_deref(), Some("{\"merged\":true}"));
+        assert_eq!(mine::get(&phone.join("mine"), "img:u-b:open").unwrap(), b"pc pic");
+        assert_eq!(mine::get(&pcdir.join("mine"), "img:u-a:open").unwrap(), big);
+        assert_eq!(read_base(&phone.join("sync"), &p.id).as_deref(), Some("{\"merged\":true}"));
+        assert_eq!(read_base(&st.dir, &phone_keys.id()).as_deref(), Some("{\"merged\":true}"));
+        // The next sync starts from what both saved, and has no files left to swap.
+        let (mut s, opened) = open(&phone.join("sync"), &phone_keys, &p.id).unwrap();
+        assert_eq!(opened.base.as_deref(), Some("{\"merged\":true}"));
+        send_merged(&mut s, "{\"merged\":2}").unwrap();
+        let n = finish(&phone.join("sync"), &phone.join("mine"), s, "{\"merged\":2}", &["img:u-a:open".into(), "img:u-b:open".into()]).unwrap();
+        assert_eq!(n, 0);
+        st.stop.store(true, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn a_wrong_code_fails_and_three_misses_end_pairing() {
+        let (st, _pc, _d, port, pc_keys) = start("wrong", true);
+        let offer = st.offer(&pc_keys).unwrap();
+        let phone = tmp("wrong-phone");
+        let k = keys(&phone).unwrap();
+        let bad = if offer.code == "000000" { "111111" } else { "000000" };
+        for _ in 0..3 {
+            let t = Target { host: "127.0.0.1".into(), port, code: bad.into(), key: String::new(), name: String::new() };
+            assert_eq!(pair(&phone, &k, &t, "x").unwrap_err(), WRONG_CODE);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        let t = Target { host: "127.0.0.1".into(), port, code: offer.code.clone(), key: String::new(), name: String::new() };
+        assert_eq!(pair(&phone, &k, &t, "x").unwrap_err(), EXPIRED, "the right code no longer works after three misses");
+        st.stop.store(true, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn a_pinned_key_that_differs_is_refused_and_strangers_cannot_sync() {
+        let (st, _pc, _d, port, pc_keys) = start("pin", true);
+        let offer = st.offer(&pc_keys).unwrap();
+        let phone = tmp("pin-phone");
+        let k = keys(&phone).unwrap();
+        let t = Target { host: "127.0.0.1".into(), port, code: offer.code.clone(), key: "00".repeat(16), name: String::new() };
+        assert!(pair(&phone, &k, &t, "x").is_err());
+        // A device that never paired: the PC cuts it off.
+        let stranger = tmp("stranger");
+        let sk = keys(&stranger).unwrap();
+        remember(&stranger, Peer { id: pc_keys.id(), name: "PC".into(), key: hex(&pc_keys.public), host: "127.0.0.1".into(), port, last: 0 }).unwrap();
+        assert!(open(&stranger, &sk, &pc_keys.id()).is_err());
+        st.stop.store(true, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn the_pc_saying_no_pairs_nothing() {
+        let (st, _pc, _d, port, pc_keys) = start("no", false);
+        let offer = st.offer(&pc_keys).unwrap();
+        let phone = tmp("no-phone");
+        let k = keys(&phone).unwrap();
+        let t = Target { host: "127.0.0.1".into(), port, code: offer.code, key: String::new(), name: String::new() };
+        assert!(pair(&phone, &k, &t, "x").is_err());
+        assert!(peers(&st.dir).is_empty() && peers(&phone).is_empty());
+        st.stop.store(true, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn media_plan_sends_what_the_other_lacks_and_newest_wins() {
+        let a = vec![MediaItem { key: "img:a".into(), kind: "".into(), hash: "1".into(), changed: 5 }, MediaItem { key: "img:c".into(), kind: "".into(), hash: "x".into(), changed: 9 }];
+        let b = vec![MediaItem { key: "img:b".into(), kind: "".into(), hash: "2".into(), changed: 5 }, MediaItem { key: "img:c".into(), kind: "".into(), hash: "y".into(), changed: 3 }];
+        let (send, fetch) = plan(&a, &b, &["img:a".into(), "img:b".into(), "img:c".into(), "img:z".into()]);
+        assert_eq!(send, vec!["img:a".to_string(), "img:c".to_string()]);
+        assert_eq!(fetch, vec!["img:b".to_string()]);
+    }
+}

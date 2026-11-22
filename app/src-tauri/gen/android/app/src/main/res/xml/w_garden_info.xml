@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:minWidth="110dp" android:minHeight="110dp"
+  android:targetCellWidth="2" android:targetCellHeight="2"
+  android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000"
+  android:initialLayout="@layout/w_garden" android:previewLayout="@layout/w_garden_preview" android:previewImage="@drawable/w_garden_preview_img"
+  android:description="@string/w_garden_desc" android:widgetCategory="home_screen" />

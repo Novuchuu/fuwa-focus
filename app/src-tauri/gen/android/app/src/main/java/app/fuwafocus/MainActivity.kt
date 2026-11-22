@@ -1,0 +1,48 @@
+package app.fuwafocus
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.os.Bundle
+import android.webkit.WebView
+import androidx.activity.enableEdgeToEdge
+
+class MainActivity : TauriActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    // Fuwa Focus: opened from a home-screen widget (WidgetActions.kt) or the PC's pairing QR code (PairLinks.kt).
+    WidgetActions.take(intent)
+    PairLinks.take(intent)
+  }
+
+  // Fuwa Focus: a widget tap while the app is already open.
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    WidgetActions.take(intent)
+    PairLinks.take(intent)
+  }
+
+  // Fuwa Focus: redraw the home-screen widgets whenever the app goes to the background.
+  override fun onPause() {
+    super.onPause()
+    FocusWidget.refresh(this)
+    FuwaWidgets.refreshAll(this)
+  }
+
+  // Fuwa Focus: let the page share and save files (FileBridge.kt) and pick up widget taps (WidgetActions.kt).
+  // The web view only loads the app's own pages.
+  @SuppressLint("JavascriptInterface")
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webView.addJavascriptInterface(FileBridge(this), "FuwaFiles")
+    webView.addJavascriptInterface(WidgetActions.Bridge(), "FuwaWidget")
+    // The timer on the lock screen (LiveTimer.kt) and the app icon picker (IconSwitcher.kt).
+    webView.addJavascriptInterface(LiveTimer.Bridge(this), "FuwaLive")
+    webView.addJavascriptInterface(IconSwitcher.Bridge(this), "FuwaIcon")
+    // Keep the screen on while a session runs (ScreenAwake.kt).
+    webView.addJavascriptInterface(ScreenAwake.Bridge(this), "FuwaScreen")
+    // A scanned pairing link from the PC (PairLinks.kt).
+    webView.addJavascriptInterface(PairLinks.Bridge(), "FuwaPair")
+  }
+}

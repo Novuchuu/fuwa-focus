@@ -1,0 +1,33 @@
+<!-- Paste inside <application> in app/src-tauri/gen/android/app/src/main/AndroidManifest.xml, next to the existing FocusWidget receiver. -->
+<receiver android:name=".StartWidget" android:exported="false" android:label="@string/w_start_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_start_info" />
+</receiver>
+<receiver android:name=".TodayWidget" android:exported="false" android:label="@string/w_today_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_today_info" />
+</receiver>
+<receiver android:name=".GardenWidget" android:exported="false" android:label="@string/w_garden_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_garden_info" />
+</receiver>
+<receiver android:name=".SessionWidget" android:exported="false" android:label="@string/w_session_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_session_info" />
+</receiver>
+<receiver android:name=".WeekWidget" android:exported="false" android:label="@string/w_week_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_week_info" />
+</receiver>
+<receiver android:name=".NoteWidget" android:exported="false" android:label="@string/w_note_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_note_info" />
+</receiver>
+<receiver android:name=".QuickWidget" android:exported="false" android:label="@string/w_quick_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_quick_info" />
+</receiver>
+<receiver android:name=".HelloWidget" android:exported="false" android:label="@string/w_hello_label">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_hello_info" />
+</receiver>

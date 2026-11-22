@@ -1,0 +1,679 @@
+/*
+ * Everything that needs the native app shell: notifications and the home-screen widget's data.
+ * In a plain browser (the web version, or `npm run dev`) every function here quietly does nothing.
+ */
+import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { cancel, isPermissionGranted, requestPermission, Schedule, sendNotification } from '@tauri-apps/plugin-notification';
+import { notificationFeedback } from '@tauri-apps/plugin-haptics';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+
+export const inApp = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/**
+ * Phones and the desktop app differ in what the shell can do. A phone can schedule a notification for later,
+ * has a tilt sensor and a home-screen widget. The desktop app cannot schedule (the plugin would post the
+ * notification at once), but it has a window: a title in the taskbar and keep-on-top.
+ */
+export const onPhone = (): boolean => typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+export const onDesktopApp = (): boolean => inApp() && !onPhone();
+
+/** Fixed notification ids, so each kind replaces its own earlier one. */
+const END_ID = 1;
+const REMINDER_ID = 2;
+
+/** Ask for notification permission if it has not been granted yet. Call from a tap. */
+export async function allowNotifications(): Promise<boolean> {
+  if (!inApp()) return false;
+  try {
+    return (await isPermissionGranted()) || (await requestPermission()) === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+const drop = async (id: number) => {
+  try {
+    await cancel([id]);
+  } catch {
+    /* nothing was pending */
+  }
+};
+
+/**
+ * Tell Android to post a notification when the running session ends. Android delivers it even while the
+ * app is in the background or the screen is off, which a timer inside the page cannot do by itself.
+ */
+export async function scheduleEnd(at: number, title: string, body: string): Promise<void> {
+  if (!inApp() || !onPhone()) return;
+  await drop(END_ID);
+  try {
+    if (at > Date.now() + 1000 && (await isPermissionGranted()))
+      sendNotification({ id: END_ID, title, body, schedule: Schedule.at(new Date(at), false, true) });
+  } catch {
+    /* notifications are a convenience; the timer still works without them */
+  }
+}
+
+export async function cancelEnd(): Promise<void> {
+  if (inApp() && onPhone()) await drop(END_ID);
+}
+
+/** Desktop only: post a notification right now. Used when a session ends while the window is in the background. */
+export async function notifyNow(title: string, body: string): Promise<void> {
+  if (!onDesktopApp()) return;
+  try {
+    if (await isPermissionGranted()) sendNotification({ title, body });
+  } catch {
+    /* see scheduleEnd */
+  }
+}
+
+/** What another program on this device is playing, as the system reports it. */
+export interface Playing {
+  title: string;
+  artist: string;
+  playing: boolean;
+  /** The program doing the playing, as the system names it, e.g. "chrome.exe". */
+  source: string;
+}
+
+/** Desktop only: the system's current media player, or null when nothing has one open. */
+export async function mediaNow(): Promise<Playing | null> {
+  if (!onDesktopApp()) return null;
+  try {
+    const p = await invoke<Playing | null>('media_now');
+    return p && typeof p.title === 'string' ? { title: p.title.slice(0, 120), artist: String(p.artist ?? '').slice(0, 80), playing: !!p.playing, source: String(p.source ?? '').slice(0, 120) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Desktop only: press play/pause, next or previous on the system's current media player. */
+export async function mediaAct(what: 'toggle' | 'next' | 'prev'): Promise<void> {
+  if (!onDesktopApp()) return;
+  try {
+    await invoke('media_act', { what });
+  } catch {
+    /* no player to control */
+  }
+}
+
+/** Desktop only: bring the program that is playing to the front. */
+export async function mediaOpen(): Promise<void> {
+  if (!onDesktopApp()) return;
+  try {
+    await invoke('media_open');
+  } catch {
+    /* nothing to open */
+  }
+}
+
+/** Whether this copy can rebuild itself from the project folder on this PC, and whether the source is newer. */
+export interface UpdateInfo {
+  available: boolean;
+  newer: boolean;
+  /** Seconds since 1970. */
+  built: number;
+  changed: number;
+}
+export async function updateInfo(): Promise<UpdateInfo | null> {
+  if (!onDesktopApp()) return null;
+  try {
+    const u = await invoke<UpdateInfo>('update_info');
+    return u && u.available ? { available: true, newer: !!u.newer, built: Number(u.built) || 0, changed: Number(u.changed) || 0 } : null;
+  } catch {
+    return null;
+  }
+}
+/** Opens the updater window; the app closes itself so it can be replaced. Resolves false if it could not start. */
+export async function updateStart(): Promise<boolean> {
+  if (!onDesktopApp()) return false;
+  try {
+    return !!(await invoke<boolean>('update_start'));
+  } catch {
+    return false;
+  }
+}
+
+/** Desktop only: the file name of the program whose window is in front (e.g. "chrome"), or null. */
+export async function frontApp(): Promise<string | null> {
+  if (!onDesktopApp()) return null;
+  try {
+    const n = await invoke<string | null>('front_app');
+    return typeof n === 'string' && n ? n.slice(0, 60) : null;
+  } catch {
+    return null;
+  }
+}
+
+let lastTitle = '';
+/** The remaining time in the browser tab and, in the desktop app, in the title bar and taskbar. */
+export function setWindowTitle(text: string): void {
+  if (text === lastTitle || typeof document === 'undefined') return;
+  lastTitle = text;
+  document.title = text;
+  if (onDesktopApp()) getCurrentWindow().setTitle(text).catch(() => {});
+}
+
+/** Desktop only: keep the window above other windows, like a small clock on the desk. */
+export function keepOnTop(on: boolean): void {
+  if (onDesktopApp()) getCurrentWindow().setAlwaysOnTop(on).catch(() => {});
+}
+
+/** Daily reminder at a local "HH:MM". Replaces any earlier one; off removes it. */
+export async function setReminder(on: boolean, time: string): Promise<void> {
+  if (!inApp() || !onPhone()) return;
+  await drop(REMINDER_ID);
+  if (!on) return;
+  const [hour, minute] = time.split(':').map(Number);
+  try {
+    if (await isPermissionGranted())
+      sendNotification({
+        id: REMINDER_ID,
+        title: 'Fuwa Focus',
+        body: 'A few focused minutes today? Your habits are waiting.',
+        schedule: Schedule.interval({ hour, minute }, true)
+      });
+  } catch {
+    /* see scheduleEnd */
+  }
+}
+
+let backupTimer: ReturnType<typeof setTimeout> | undefined;
+let lastBackup = 0;
+/**
+ * Desktop only: keep today's automatic backup file up to date. Written a few seconds after a change and
+ * then at most every ten minutes, into the app's own data folder (see src-tauri/src/backup.rs).
+ */
+export function pushBackup(build: () => { day: string; data: string }): void {
+  if (!onDesktopApp()) return;
+  clearTimeout(backupTimer);
+  const wait = Math.max(5000, lastBackup + 600_000 - Date.now());
+  backupTimer = setTimeout(() => {
+    lastBackup = Date.now();
+    invoke('save_backup', build()).catch(() => {});
+  }, wait);
+}
+
+/* ---------- the app's saved data, as a file (src-tauri/src/state.rs) ---------- */
+
+/** The saved data from the app's own data folder; null on a first start. Throws if the file can't be read. */
+export async function loadStateFile(): Promise<string | null> {
+  const text = await invoke<string | null>('load_state');
+  return typeof text === 'string' ? text : null;
+}
+
+/**
+ * Write the saved data. `ok` is false if it couldn't be written (no space, say); `room` is the space left on the
+ * device afterwards in bytes, or null when the device won't say.
+ */
+export async function saveStateFile(data: string): Promise<{ ok: boolean; room: number | null }> {
+  try {
+    const room = await invoke<number | null>('save_state', { data });
+    return { ok: true, room: typeof room === 'number' && Number.isFinite(room) ? room : null };
+  } catch {
+    return { ok: false, room: null };
+  }
+}
+
+/* ---------- the phone's own buzz, screen and clipboard ---------- */
+
+/** A short double buzz when a session ends. The phone's haptics in the app; the browser's vibration otherwise. */
+export function buzz(): void {
+  if (inApp() && onPhone()) {
+    notificationFeedback('success').catch(() => {});
+    return;
+  }
+  try {
+    navigator.vibrate?.([120, 80, 120]);
+  } catch {
+    /* no vibration on this device */
+  }
+}
+
+/* The browser's wake lock, where the native one isn't there (the desktop app, a plain browser). */
+let lock: { release(): Promise<void> } | null = null;
+
+/**
+ * Keep the screen on while a session runs, and let it sleep again when it stops. On Android this is the window's
+ * own keep-screen-on flag (ScreenAwake.kt), which also lets go by itself whenever the app isn't on screen.
+ */
+export function keepAwake(on: boolean): void {
+  const native = (globalThis as unknown as { FuwaScreen?: { keep(on: boolean): void } }).FuwaScreen;
+  if (native) {
+    try {
+      native.keep(on);
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+  if (on && !lock) {
+    navigator.wakeLock
+      ?.request('screen')
+      .then((l) => {
+        lock = l;
+        l.addEventListener('release', () => (lock = null));
+      })
+      .catch(() => {});
+  } else if (!on && lock) {
+    lock.release().catch(() => {});
+    lock = null;
+  }
+}
+
+/** Copy text. The app's own clipboard access (works without the page needing focus); the browser's otherwise. */
+export async function copyText(text: string): Promise<void> {
+  if (inApp()) await writeText(text);
+  else await navigator.clipboard.writeText(text);
+}
+
+/* ---------- pictures and sounds people add (mine.rs) ---------- */
+
+/** A stored picture or sound: media key, type ("image/webp", or "" if unknown) and size in bytes. */
+export interface StoredFile {
+  key: string;
+  kind: string;
+  size: number;
+}
+
+/** Whether pictures and sounds can be kept as files in the app's own folder (the app, not a plain browser). */
+export const canKeepFiles = (): boolean => inApp();
+
+export async function listStoredFiles(): Promise<StoredFile[]> {
+  const all = await invoke<unknown>('mine_list');
+  if (!Array.isArray(all)) return [];
+  return all.filter(
+    (f): f is StoredFile => !!f && typeof f.key === 'string' && typeof f.kind === 'string' && typeof f.size === 'number'
+  );
+}
+
+/** One stored file, as a Blob of the given type. Throws if it isn't there. */
+export async function readStoredFile(key: string, kind: string): Promise<Blob> {
+  const bytes = await invoke<ArrayBuffer>('mine_get', { key });
+  return new Blob([bytes], { type: kind });
+}
+
+/**
+ * Store a file (replacing what was there). The bytes go across as they are, not as JSON. Returns the space left
+ * on the device afterwards, or null. Throws a message fit to show when there isn't room.
+ */
+export async function writeStoredFile(key: string, blob: Blob): Promise<number | null> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  try {
+    const room = await invoke<number | null>('mine_put', bytes, { headers: { 'x-key': key, 'x-kind': blob.type } });
+    return typeof room === 'number' && Number.isFinite(room) ? room : null;
+  } catch (e) {
+    throw new Error(typeof e === 'string' && e.includes('space') ? e : "That file couldn't be saved.");
+  }
+}
+
+export async function removeStoredFile(key: string): Promise<void> {
+  await invoke('mine_del', { key });
+}
+
+/** Space left on the device where the data lives (bytes), or null. */
+export async function storageRoom(): Promise<number | null> {
+  try {
+    const room = await invoke<number | null>('storage_room');
+    return typeof room === 'number' && Number.isFinite(room) ? room : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- adding a sound from a link (src-tauri/src/download.rs) ---------- */
+
+export interface SoundProbe {
+  size: number | null;
+  kind: string;
+  name: string;
+  host: string;
+}
+
+/** Whether this app can download from a link (the Android and desktop apps; not a plain browser). */
+export const canDownload = (): boolean => inApp();
+
+/** Look at a link before downloading: its size, type and name. Throws a message fit to show. */
+export async function probeSound(url: string): Promise<SoundProbe> {
+  try {
+    return await invoke<SoundProbe>('probe_sound', { url });
+  } catch (e) {
+    throw new Error(typeof e === 'string' ? e : "Couldn't check that link.");
+  }
+}
+
+/**
+ * Download it, calling `progress(got, total)` along the way, and return the bytes. Throws a message fit to show,
+ * or "cancelled".
+ */
+export async function downloadSound(url: string, progress: (got: number, total: number | null) => void): Promise<ArrayBuffer> {
+  const { listen } = await import('@tauri-apps/api/event');
+  const stop = await listen<{ got: number; total: number | null }>('fuwa-download', (e) => progress(e.payload.got, e.payload.total));
+  try {
+    await invoke<number>('fetch_sound', { url });
+    return await invoke<ArrayBuffer>('take_sound');
+  } catch (e) {
+    throw new Error(typeof e === 'string' ? e : 'The download stopped. Nothing was added.');
+  } finally {
+    try {
+      stop();
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+export function cancelSoundDownload(): void {
+  invoke('cancel_sound').catch(() => {});
+}
+
+/** Desktop only: show the automatic backups folder in the file manager. */
+export async function openBackups(): Promise<void> {
+  if (!onDesktopApp()) return;
+  try {
+    await invoke('open_backups');
+  } catch {
+    /* nothing to open */
+  }
+}
+
+let widgetTimer: ReturnType<typeof setTimeout> | undefined;
+/** Hand the home-screen widget a small summary to show. Debounced; the widget reads it when the app goes to the background. */
+export function pushWidget(build: () => unknown): void {
+  if (!inApp()) return;
+  clearTimeout(widgetTimer);
+  widgetTimer = setTimeout(() => {
+    invoke('save_widget', { data: JSON.stringify(build()) }).catch(() => {});
+  }, 400);
+}
+
+/* ---------- the timer on the lock screen (Android: LiveTimer.kt) ---------- */
+
+export interface LiveTimer {
+  /** Counting right now (false while paused). */
+  on: boolean;
+  /** A break rather than focus. */
+  brk: boolean;
+  title: string;
+  /** When a countdown ends (ms), or null (paused, or Flowtime counting up). */
+  endAt: number | null;
+  /** Flowtime: when the count-up started (ms), or null. */
+  since: number | null;
+  /** Seconds left, shown while paused. */
+  left: number;
+  /** During a break: the habit that comes next, or ''. */
+  next: string;
+  /** Ask Android 16 to show it as a status-bar chip. */
+  chip: boolean;
+  /** Built-in companion id, for the picture. */
+  look: string;
+}
+
+/** Show, update or (null) take away the lock-screen timer. Nothing happens outside the Android app. */
+export function pushLive(t: LiveTimer | null): void {
+  const b = (globalThis as unknown as { FuwaLive?: { update(json: string): void; clear(): void } }).FuwaLive;
+  if (!b) return;
+  try {
+    if (t) b.update(JSON.stringify(t));
+    else b.clear();
+  } catch {
+    /* an older app shell without the lock-screen timer */
+  }
+}
+
+/** Android: switch the app icon (IconSwitcher.kt). '' = the usual one. False where it can't be done. */
+export function setAppIcon(id: string): boolean {
+  const b = (globalThis as unknown as { FuwaIcon?: { set(id: string): boolean } }).FuwaIcon;
+  try {
+    return !!b?.set(id);
+  } catch {
+    return false;
+  }
+}
+export const canPickIcon = (): boolean => typeof (globalThis as unknown as { FuwaIcon?: unknown }).FuwaIcon === 'object';
+
+/* ---------- taps on a home-screen widget ---------- */
+
+export type WidgetAction = { act: 'start' | 'pause' | 'resume' | 'skip' | 'notebook' | 'open'; arg: string };
+/**
+ * Android: a widget tap opens the app with an action (Widgets.kt, WidgetActions.kt); this picks it up once.
+ * Only known actions with a short, plain argument get through; anything else is ignored.
+ */
+export function takeWidgetAction(): WidgetAction | null {
+  const b = (globalThis as unknown as { FuwaWidget?: { take(): string } }).FuwaWidget;
+  if (!b || typeof b.take !== 'function') return null;
+  try {
+    const raw = JSON.parse(b.take() || 'null') as unknown;
+    if (!raw || typeof raw !== 'object') return null;
+    const { act, arg } = raw as Record<string, unknown>;
+    if (act !== 'start' && act !== 'pause' && act !== 'resume' && act !== 'skip' && act !== 'notebook' && act !== 'open') return null;
+    const a = typeof arg === 'string' && /^[A-Za-z0-9_-]{0,64}$/.test(arg) ? arg : '';
+    return { act, arg: a };
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- handing a file to the person: shared companions and sounds, full backups ---------- */
+
+/** The Android file bridge (gen/android/.../FileBridge.kt), when the app runs on a phone. */
+type Bridge = { send(name: string, text: string): boolean; save(name: string, text: string): boolean; canSave(): boolean; toAnki?(front: string, back: string): string };
+const bridge = (): Bridge | null => {
+  const b = (globalThis as unknown as { FuwaFiles?: Bridge }).FuwaFiles;
+  return b && typeof b.send === 'function' ? b : null;
+};
+
+/**
+ * What this device can do with a finished file:
+ * send   open the phone's share menu (Android app)
+ * save   put it in Downloads (Android 10+, the desktop app) or download it (a browser)
+ */
+export function fileWays(): { send: boolean; save: boolean; where: string } {
+  const b = bridge();
+  if (b) {
+    let save = false;
+    try {
+      save = b.canSave();
+    } catch {
+      /* older bridge */
+    }
+    return { send: true, save, where: 'Downloads/Fuwa Focus' };
+  }
+  if (onDesktopApp()) return { send: false, save: true, where: 'your Downloads folder' };
+  return { send: false, save: true, where: 'your downloads' };
+}
+
+/** Whether "Send to Anki" can be offered: the Android app, with a bridge new enough to have it. */
+export const canSendToAnki = (): boolean => typeof bridge()?.toAnki === 'function';
+
+/**
+ * Phone: open AnkiDroid's "Add" screen with the front and back filled in, for the person to check and keep.
+ * 'ok' when it opened, 'none' when AnkiDroid isn't installed, 'fail' for anything else.
+ */
+export function sendToAnki(front: string, back: string): 'ok' | 'none' | 'fail' {
+  try {
+    const r = bridge()?.toAnki?.(front, back);
+    return r === 'ok' || r === 'none' ? r : 'fail';
+  } catch {
+    return 'fail';
+  }
+}
+
+/** Phone: open the share menu with the file. */
+export function sendFile(name: string, text: string): boolean {
+  try {
+    return bridge()?.send(name, text) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** Save the file where this device keeps downloads. Resolves to where it went, or null if it couldn't. */
+export async function saveFile(name: string, text: string): Promise<string | null> {
+  const b = bridge();
+  try {
+    if (b) return b.save(name, text) ? 'Downloads/Fuwa Focus' : null;
+    if (onDesktopApp()) return await invoke<string>('save_file', { name, data: text });
+  } catch {
+    return null;
+  }
+  /* A plain browser: an ordinary download. */
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    return 'your downloads';
+  } catch {
+    return null;
+  }
+}
+
+/** Desktop app: show the file just saved, selected in File Explorer. */
+export async function showSaved(): Promise<void> {
+  if (!onDesktopApp()) return;
+  try {
+    await invoke('show_saved');
+  } catch {
+    /* nothing to show */
+  }
+}
+
+/* ---------- syncing with a paired device over Wi-Fi (src-tauri/src/sync.rs, p2p.rs) ---------- */
+
+/** Another device this one is paired with. `last`: last sync (ms), 0 if never. */
+export interface SyncPeer {
+  id: string;
+  name: string;
+  last: number;
+}
+/** What the PC shows while pairing: the QR code picture (SVG), the 6 digits and how long they work. */
+export interface PairOffer {
+  svg: string;
+  code: string;
+  seconds: number;
+}
+
+export const canSync = (): boolean => inApp();
+const msg = (e: unknown, fallback: string) => new Error(typeof e === 'string' ? e : fallback);
+
+export async function syncPeers(): Promise<SyncPeer[]> {
+  if (!canSync()) return [];
+  try {
+    const list = await invoke<SyncPeer[]>('sync_peers');
+    return list.map((p) => ({ id: String(p.id), name: String(p.name), last: Number(p.last) || 0 }));
+  } catch {
+    return [];
+  }
+}
+
+export async function syncForget(id: string): Promise<void> {
+  await invoke('sync_forget', { id });
+}
+
+/** PC: start pairing. Throws a message fit to show. */
+export async function syncOffer(): Promise<PairOffer> {
+  try {
+    return await invoke<PairOffer>('sync_offer');
+  } catch (e) {
+    throw msg(e, "Couldn't start pairing.");
+  }
+}
+
+export function syncOfferCancel(): void {
+  if (canSync()) invoke('sync_offer_cancel').catch(() => {});
+}
+
+/** PC: answer the app's sync questions ("pair", "begin", "merged"). */
+export function syncReply(kind: 'pair' | 'begin' | 'merged', value: string): void {
+  invoke('sync_reply', { kind, value }).catch(() => {});
+}
+
+/** PC: be told when a phone wants something. Returns a function that stops listening. */
+export async function onSyncEvent<T>(name: 'pair' | 'begin' | 'merged' | 'done', f: (p: T) => void): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<T>('fuwa-sync-' + name, (e) => f(e.payload));
+}
+
+/** Phone: the PC's name from a scanned link, or null if it isn't a pairing link. */
+export async function syncReadLink(link: string): Promise<{ name: string } | null> {
+  try {
+    return await invoke<{ name: string } | null>('sync_read_link', { link });
+  } catch {
+    return null;
+  }
+}
+
+/** Phone: pair from a scanned link, or from the 6 digits. Waits for the PC to say yes. Throws a message fit to show. */
+export async function syncPair(how: { link: string } | { code: string }): Promise<SyncPeer> {
+  const name = deviceName();
+  try {
+    return 'link' in how ? await invoke<SyncPeer>('sync_pair_link', { link: how.link, name }) : await invoke<SyncPeer>('sync_pair_code', { code: how.code, name });
+  } catch (e) {
+    throw msg(e, "Couldn't pair.");
+  }
+}
+
+/** Phone: start a sync. Returns the PC's data and, when both still have it, what they last agreed on. */
+export async function syncOpen(id: string): Promise<{ data: string; base: string | null }> {
+  try {
+    return await invoke<{ data: string; base: string | null }>('sync_open', { id });
+  } catch (e) {
+    throw msg(e, "Couldn't sync.");
+  }
+}
+
+export async function syncSend(merged: string): Promise<void> {
+  try {
+    await invoke('sync_send', { merged });
+  } catch (e) {
+    throw msg(e, "Couldn't sync.");
+  }
+}
+
+/** Returns how many pictures and sounds moved. */
+export async function syncFinish(merged: string, wanted: string[]): Promise<number> {
+  try {
+    return await invoke<number>('sync_finish', { merged, wanted });
+  } catch (e) {
+    throw msg(e, "Pictures and sounds didn't finish syncing.");
+  }
+}
+
+export function syncCancel(): void {
+  if (canSync()) invoke('sync_cancel').catch(() => {});
+}
+
+/** Android: a pairing link the camera opened the app with (PairLinks.kt); picked up once. */
+export function takePairLink(): string | null {
+  const b = (globalThis as unknown as { FuwaPair?: { take(): string } }).FuwaPair;
+  if (!b || typeof b.take !== 'function') return null;
+  try {
+    const link = b.take();
+    return /^fuwafocus:\/\/pair\?[A-Za-z0-9=&%._~-]{1,400}$/.test(link) ? link : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A name for this phone, shown on the PC ("Pair with Pixel 8?"). */
+export function deviceName(): string {
+  const m = /Android [\d.]+; ([^;)]+)/.exec(navigator.userAgent);
+  const model = m?.[1]?.replace(/ Build\/.*/, '').trim();
+  if (model && model !== 'K') return model.slice(0, 40);
+  return onPhone() ? 'Phone' : 'This device';
+}
+
+/** Open an http(s) link from a note in the device's browser. Only those two kinds of address are ever opened. */
+export async function openLink(url: string): Promise<void> {
+  if (!/^https?:\/\/[^\s<>"']+$/i.test(url)) return;
+  if (inApp()) {
+    await invoke('plugin:opener|open_url', { url }).catch(() => {});
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tile colours behind the companion faces for the app icons you can pick (IconSwitcher.kt). -->
+<resources>
+  <color name="fuwa_icon_bg_default">#dcebe3</color>
+  <color name="fuwa_icon_bg_aoi">#e1e6f4</color>
+  <color name="fuwa_icon_bg_mochi">#fbf0d9</color>
+</resources>

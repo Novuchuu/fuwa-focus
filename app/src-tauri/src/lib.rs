@@ -1,0 +1,351 @@
+use tauri::Manager;
+
+mod backup;
+mod files;
+mod p2p;
+mod sync;
+mod mine;
+mod download;
+mod state;
+mod front;
+mod update;
+
+/// The app's saved data, read once at start. None on a first start. See state.rs.
+    #[tauri::command(async)]
+    fn load_state(app: tauri::AppHandle) -> Result<Option<String>, String> {
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        state::read(&dir)
+    }
+
+    /// Save the app's data. Runs off the main thread; state.rs makes sure a save is never half-written.
+    /// Returns the space left on the device afterwards (bytes; None if unknown), so the page can warn early.
+    #[tauri::command(async)]
+    fn save_state(app: tauri::AppHandle, data: String) -> Result<Option<u64>, String> {
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        state::write(&dir, &data)?;
+        Ok(state::free_space(&dir))
+    }
+
+    /// Space left on the device where the data lives (bytes; None if unknown). Checked when the app opens.
+    #[tauri::command(async)]
+    fn storage_room(app: tauri::AppHandle) -> Option<u64> {
+        let dir = app.path().app_data_dir().ok()?;
+        state::free_space(&dir)
+    }
+
+    /// "Add a sound from a link", step 1: how big is it, and is it a sound at all. See download.rs.
+#[tauri::command(async)]
+fn probe_sound(url: String) -> Result<download::Probe, String> {
+    download::probe(&url)
+}
+
+/// Step 2: download it into the app's cache folder, telling the page how far along it is ("fuwa-download").
+#[tauri::command(async)]
+fn fetch_sound(app: tauri::AppHandle, url: String) -> Result<u64, String> {
+    use tauri::Emitter;
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let path = download::fetch(&dir, &url, |got, total| {
+        let _ = app.emit("fuwa-download", serde_json::json!({ "got": got, "total": total }));
+    })?;
+    Ok(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
+}
+
+/// Stop a download in progress.
+#[tauri::command]
+fn cancel_sound() {
+    download::cancel();
+}
+
+/// Step 3: hand the downloaded bytes to the page (which checks them by playing them before keeping them).
+#[tauri::command(async)]
+fn take_sound(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    download::take(&dir).map(tauri::ipc::Response::new)
+}
+
+/// Where people's own pictures and sounds are kept: `mine/` in the app's private data folder. See mine.rs.
+fn mine_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join(mine::FOLDER))
+}
+
+/// Every stored picture and sound: media key, type and size.
+#[tauri::command(async)]
+fn mine_list(app: tauri::AppHandle) -> Result<Vec<mine::Entry>, String> {
+    mine::list(&mine_dir(&app)?)
+}
+
+/// One stored file's bytes, sent as raw bytes (not a JSON list of numbers).
+#[tauri::command(async)]
+fn mine_get(app: tauri::AppHandle, key: String) -> Result<tauri::ipc::Response, String> {
+    mine::get(&mine_dir(&app)?, &key).map(tauri::ipc::Response::new)
+}
+
+/// Store a file. The page sends the raw bytes as the body, with the media key and type in the
+/// `x-key` and `x-kind` headers. Returns the space left on the device afterwards (None if unknown).
+#[tauri::command]
+async fn mine_put(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<u64>, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the file's bytes".into());
+    };
+    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (key, kind, bytes) = (header("x-key"), header("x-kind"), bytes.clone());
+    let dir = mine_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || -> Result<Option<u64>, String> {
+        let parent = dir.parent().unwrap_or(&dir).to_path_buf();
+        mine::put(&dir, &key, &kind, &bytes, state::free_space(&parent))?;
+        Ok(state::free_space(&parent))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Delete a stored file for good.
+#[tauri::command(async)]
+fn mine_del(app: tauri::AppHandle, key: String) -> Result<(), String> {
+    mine::del(&mine_dir(&app)?, &key)
+}
+
+/// The home-screen widget cannot read the page's own storage, so the page hands it a small summary here.
+/// It is written inside the app's private data folder, where only this app and its widget can read it.
+#[tauri::command]
+fn save_widget(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    if data.len() > 16 * 1024 {
+        return Err("widget data too large".into());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("widget.json"), data).map_err(|e| e.to_string())
+}
+
+/// What another program is playing, for the music strip on the Timer screen.
+#[derive(serde::Serialize)]
+pub struct Playing {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+    /// The program doing the playing, as Windows names it (e.g. "chrome.exe", "Spotify.exe", or a Store app id).
+    pub source: String,
+}
+
+/// Windows keeps track of the "current" media player (the one the keyboard media keys control).
+/// This module reads it, presses its buttons and brings its program to the front.
+/// Nothing is read beyond title, artist, play state and which program it is.
+#[cfg(windows)]
+mod media {
+    use super::Playing;
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    };
+
+    pub fn now() -> windows::core::Result<Option<Playing>> {
+        let mgr = Manager::RequestAsync()?.join()?;
+        let Ok(s) = mgr.GetCurrentSession() else { return Ok(None) };
+        let playing = s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+        let source = s.SourceAppUserModelId().map(|v| v.to_string()).unwrap_or_default();
+        let props = s.TryGetMediaPropertiesAsync()?.join()?;
+        Ok(Some(Playing {
+            title: props.Title()?.to_string(),
+            artist: props.Artist()?.to_string(),
+            playing,
+            source,
+        }))
+    }
+
+    pub fn act(what: &str) -> windows::core::Result<bool> {
+        let mgr = Manager::RequestAsync()?.join()?;
+        let Ok(s) = mgr.GetCurrentSession() else { return Ok(false) };
+        match what {
+            "toggle" => s.TryTogglePlayPauseAsync()?.join(),
+            "next" => s.TrySkipNextAsync()?.join(),
+            "prev" => s.TrySkipPreviousAsync()?.join(),
+            _ => Ok(false),
+        }
+    }
+
+    /// Bring the program that is playing to the front. Browsers and most players report their file name
+    /// ("chrome.exe"); Store apps report an id, which Windows can open through its Apps folder.
+    pub fn open_source() -> windows::core::Result<bool> {
+        let Some(now) = now()? else { return Ok(false) };
+        let id = now.source;
+        let last = id.rsplit('!').next().unwrap_or(&id);
+        let stem = last.strip_suffix(".exe").or_else(|| last.strip_suffix(".EXE")).unwrap_or(last);
+        let stem = match stem {
+            "MSEdge" => "msedge",
+            s if s.starts_with("Firefox") || s == "308046B0AF4A39CB" => "firefox",
+            s => s,
+        };
+        if !stem.is_empty() && crate::front::focus_app(stem) {
+            return Ok(true);
+        }
+        /* Not a plain program name: let Windows open the app by its id. Only ever a plain id, never a path. */
+        let plain = !id.is_empty() && id.len() <= 200 && id.chars().all(|c| c.is_ascii_alphanumeric() || "._!-".contains(c));
+        if plain && !id.to_ascii_lowercase().ends_with(".exe") {
+            return Ok(std::process::Command::new("explorer.exe")
+                .arg(format!("shell:AppsFolder\\{id}"))
+                .spawn()
+                .is_ok());
+        }
+        Ok(false)
+    }
+}
+
+/// Everywhere else there is no such player to ask, so the strip simply never appears.
+#[cfg(not(windows))]
+mod media {
+    use super::Playing;
+
+    pub fn now() -> Result<Option<Playing>, ()> {
+        Ok(None)
+    }
+
+    pub fn act(_what: &str) -> Result<bool, ()> {
+        Ok(false)
+    }
+
+    pub fn open_source() -> Result<bool, ()> {
+        Ok(false)
+    }
+}
+
+/// The current media player, or nothing. Async so it runs off the main thread (the calls wait on Windows).
+#[tauri::command]
+async fn media_now() -> Option<Playing> {
+    media::now().ok().flatten()
+}
+
+/// Press "toggle", "next" or "prev" on the current media player. Anything else is ignored.
+#[tauri::command]
+async fn media_act(what: String) -> bool {
+    media::act(&what).unwrap_or(false)
+}
+
+/// Bring the program that is playing to the front (the music strip's title is a button).
+#[tauri::command]
+async fn media_open() -> bool {
+    media::open_source().unwrap_or(false)
+}
+
+/// Whether this copy can update itself from the project folder on this PC, and whether there is anything new.
+#[tauri::command]
+fn update_info() -> update::UpdateInfo {
+    update::info()
+}
+
+/// Open the updater window and close the app so it can be replaced. See update.rs.
+#[tauri::command]
+fn update_start(app: tauri::AppHandle) -> bool {
+    let started = update::start();
+    if started {
+        app.exit(0);
+    }
+    started
+}
+
+/// Today's automatic backup on the desktop: one file per day in the app's data folder. See backup.rs.
+#[tauri::command]
+fn save_backup(app: tauri::AppHandle, day: String, data: String) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups");
+    backup::write(&dir, &day, &data)
+}
+
+/// Show the folder of automatic backups in File Explorer.
+#[tauri::command]
+fn open_backups(app: tauri::AppHandle) -> bool {
+    let Ok(base) = app.path().app_data_dir() else { return false };
+    let dir = base.join("backups");
+    let _ = std::fs::create_dir_all(&dir);
+    #[cfg(windows)]
+    let opened = std::process::Command::new("explorer.exe").arg(&dir).spawn().is_ok();
+    #[cfg(not(windows))]
+    let opened = false;
+    opened
+}
+
+/// Save a file the person asked for (a shared companion or sound, or a full backup) into their Downloads
+/// folder, and return where it went. See files.rs. Phones save through the Android bridge instead.
+#[tauri::command]
+fn save_file(app: tauri::AppHandle, name: String, data: String) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    files::save(&dir, &name, &data).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Show the file save_file last wrote, selected in File Explorer.
+#[tauri::command]
+fn show_saved() -> bool {
+    files::show_last()
+}
+
+/// The name of the program in front, for the optional "apps used while focusing" record. See front.rs.
+#[tauri::command]
+fn front_app() -> Option<String> {
+    front::front_app_name()
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let builder = tauri::Builder::default();
+    // On the PC a second start doesn't open a second copy (two copies would overwrite each other's saved data):
+    // it brings the window that's already open to the front. Registered first, as the plugin asks.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }));
+    // The phone's own haptics, for the buzz when a session ends.
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_haptics::init());
+    builder
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
+        // On the PC, listen for a paired phone (only once one is paired; see sync.rs).
+        .setup(|app| {
+            #[cfg(desktop)]
+            sync::start(app.handle());
+            #[cfg(mobile)]
+            let _ = app;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            save_widget,
+            sync::sync_reply,
+            sync::sync_offer,
+            sync::sync_offer_cancel,
+            sync::sync_me,
+            sync::sync_peers,
+            sync::sync_forget,
+            sync::sync_read_link,
+            sync::sync_pair_link,
+            sync::sync_pair_code,
+            sync::sync_open,
+            sync::sync_send,
+            sync::sync_finish,
+            sync::sync_cancel,
+            mine_list,
+            mine_get,
+            mine_put,
+            mine_del,
+            probe_sound,
+            fetch_sound,
+            cancel_sound,
+            take_sound,
+            load_state,
+            save_state,
+            storage_room,
+            media_now,
+            media_act,
+            media_open,
+            front_app,
+            update_info,
+            update_start,
+            save_backup,
+            open_backups,
+            save_file,
+            show_saved
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

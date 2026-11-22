@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/w_card_bg" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="14dp" android:paddingEnd="12dp">
+  <ImageView android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/w_prev_face" android:importantForAccessibility="no" />
+  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Piano"
+        android:textColor="@color/w_ink" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="18:42"
+        android:textColor="@color/w_ink" android:textSize="20sp" android:fontFamily="serif" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="until 4:25 PM"
+      android:textColor="@color/w_soft" android:textSize="12sp" android:maxLines="1" />
+  </LinearLayout>
+  <TextView android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/w_play_bg" android:gravity="center"
+    android:text="❚❚" android:textColor="@color/w_accent_ink" android:textSize="15sp" android:textStyle="bold" />
+</LinearLayout>

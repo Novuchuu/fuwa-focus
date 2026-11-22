@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/w_card_bg" android:orientation="vertical" android:padding="14dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/w_prev_face" android:importantForAccessibility="no" />
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:text="From your notebook · Piano"
+      android:textColor="@color/w_ink" android:textSize="12.5sp" android:textStyle="bold" android:maxLines="1" />
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:orientation="horizontal">
+    <ImageView android:layout_width="3dp" android:layout_height="match_parent" android:src="@drawable/w_quote_bar" android:importantForAccessibility="no" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="Why does my wrist hurt on octaves?"
+      android:textColor="@color/w_ink" android:textSize="14sp" android:maxLines="3" android:lineSpacingMultiplier="1.1" />
+  </LinearLayout>
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Did you find out? Tap to answer ›"
+    android:textColor="@color/w_accent" android:textSize="12.5sp" />
+</LinearLayout>

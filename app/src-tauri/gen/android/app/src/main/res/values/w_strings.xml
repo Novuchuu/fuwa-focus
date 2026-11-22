@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names and descriptions shown in the home screen's widget picker. -->
+<resources>
+  <string name="w_start_label">Fuwa Focus · Start</string>
+  <string name="w_start_desc">Your companion suggests what\'s next, with start buttons.</string>
+  <string name="w_today_label">Fuwa Focus · Today</string>
+  <string name="w_today_desc">How many habits are done today.</string>
+  <string name="w_garden_label">Fuwa Focus · Garden</string>
+  <string name="w_garden_desc">Your petals.</string>
+  <string name="w_session_label">Fuwa Focus · Session</string>
+  <string name="w_session_desc">Time left in a running session, with pause.</string>
+  <string name="w_week_label">Fuwa Focus · This week</string>
+  <string name="w_week_desc">Each habit\'s week as dots.</string>
+  <string name="w_note_label">Fuwa Focus · Notebook</string>
+  <string name="w_note_desc">A note from your notebook, now and then.</string>
+  <string name="w_quick_label">Fuwa Focus · Quick start</string>
+  <string name="w_quick_desc">One tap starts a focus session.</string>
+  <string name="w_hello_label">Fuwa Focus · Hana says</string>
+  <string name="w_hello_desc">A tiny hello from your companion.</string>
+</resources>

@@ -1,0 +1,360 @@
+package app.fuwafocus
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+
+/*
+ * Fuwa Focus home-screen widgets. The page writes a small summary to widget.json (save_widget in
+ * src-tauri/src/lib.rs, built in src/lib/store.svelte.ts widgetSummary); these only read it and draw.
+ * A tap opens the app with an action (WidgetActions.kt), which the page carries out. Nothing here talks to
+ * the network or reads anything else.
+ *
+ * Eight widgets: Start, Today, Garden, Session, Week, Notebook, Quick start, Hana says.
+ * Each is a provider class at the bottom, listed in AndroidManifest.xml with its res/xml/w_*_info.xml.
+ */
+internal object FuwaWidgets {
+  val PROVIDERS: List<Class<out AppWidgetProvider>> = listOf(
+    StartWidget::class.java, TodayWidget::class.java, GardenWidget::class.java, SessionWidget::class.java,
+    WeekWidget::class.java, NoteWidget::class.java, QuickWidget::class.java, HelloWidget::class.java
+  )
+
+  /** The summary, or null before the app has written one. The newest copy wins if both places exist. */
+  fun read(ctx: Context): JSONObject? {
+    val found = listOf(File(ctx.dataDir, "widget.json"), File(ctx.filesDir, "widget.json"))
+      .filter { it.isFile && it.length() in 1..(16 * 1024) }
+      .maxByOrNull { it.lastModified() } ?: return null
+    return try { JSONObject(found.readText(Charsets.UTF_8)) } catch (e: Exception) { null }
+  }
+
+  /** Redraw every placed widget (called when the app goes to the background). */
+  fun refreshAll(ctx: Context) {
+    val mgr = AppWidgetManager.getInstance(ctx)
+    for (cls in PROVIDERS) {
+      val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
+      if (ids.isEmpty()) continue
+      ctx.sendBroadcast(Intent(ctx, cls).apply {
+        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+      })
+    }
+  }
+
+  /** Open the app and ask it to do `act` (see WidgetActions). Each distinct tap gets its own request code. */
+  fun open(ctx: Context, act: String, arg: String = "", code: Int): PendingIntent {
+    val i = Intent(ctx, MainActivity::class.java).apply {
+      action = "app.fuwafocus.WIDGET.$code"
+      putExtra(WidgetActions.EXTRA_ACT, act)
+      putExtra(WidgetActions.EXTRA_ARG, arg)
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+
+  fun night(ctx: Context) =
+    (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+  fun color(s: String?, fallback: Int): Int = try { if (s.isNullOrEmpty()) fallback else Color.parseColor(s) } catch (e: Exception) { fallback }
+
+  /** 1,450 → 1.4k, 12,300 → 12k, 1,250,000 → 1.2M; rounded down, like the app. */
+  fun compact(n: Long): String = when {
+    n < 1000 -> n.coerceAtLeast(0).toString()
+    n < 10_000 -> trim(Math.floor(n / 100.0) / 10) + "k"
+    n < 1_000_000 -> (n / 1000).toString() + "k"
+    n < 10_000_000 -> trim(Math.floor(n / 100_000.0) / 10) + "M"
+    else -> (n / 1_000_000).toString() + "M"
+  }
+  private fun trim(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
+
+  fun timeOf(ctx: Context, at: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
+
+  /** The companion's face, cut into a circle. Companions people made fall back to Hana here. */
+  fun face(ctx: Context, look: String?, size: Int = 128): Bitmap {
+    val res = when (look) { "aoi" -> R.drawable.fuwa_face_aoi; "mochi" -> R.drawable.fuwa_face_mochi; else -> R.drawable.fuwa_face_default }
+    val src = BitmapFactory.decodeResource(ctx.resources, res)
+    val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val c = Canvas(out)
+    /* The companion is cut out (see-through around them), so a soft tile in the theme's colour goes behind. */
+    val tile = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.w_face_tile) }
+    c.drawCircle(size / 2f, size / 2f, size / 2f, tile)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val scaled = Bitmap.createScaledBitmap(src, size, size, true)
+    p.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    c.drawCircle(size / 2f, size / 2f, size / 2f, p)
+    return out
+  }
+
+  /** The "2/4" ring for the Today widget. */
+  fun ring(done: Int, total: Int, dark: Boolean, size: Int = 220): Bitmap {
+    val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val c = Canvas(b)
+    val w = size * 0.1f
+    val r = RectF(w, w, size - w, size - w)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w; strokeCap = Paint.Cap.ROUND }
+    p.color = if (dark) 0xFF3D3C4C.toInt() else 0xFFE3E4EA.toInt()
+    c.drawArc(r, 0f, 360f, false, p)
+    if (total > 0 && done > 0) {
+      p.color = 0xFF5AA383.toInt()
+      c.drawArc(r, -90f, 360f * done / total, false, p)
+    }
+    val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = if (dark) Color.WHITE else 0xFF2C2B36.toInt(); textSize = size * 0.24f; textAlign = Paint.Align.CENTER; isFakeBoldText = true
+    }
+    c.drawText(if (total > 0) "$done/$total" else "–", size / 2f, size / 2f + t.textSize * 0.35f, t)
+    return b
+  }
+
+  /** A five-petal flower for the Garden widget. */
+  fun flower(size: Int = 200): Bitmap {
+    val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val c = Canvas(b)
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE2A6BD.toInt() }
+    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFC9789A.toInt(); style = Paint.Style.STROKE; strokeWidth = size * 0.02f }
+    val cx = size / 2f
+    val petal = RectF(cx - size * 0.13f, size * 0.06f, cx + size * 0.13f, size * 0.48f)
+    for (i in 0 until 5) {
+      c.save(); c.rotate(i * 72f, cx, cx); c.drawOval(petal, fill); c.drawOval(petal, line); c.restore()
+    }
+    c.drawCircle(cx, cx, size * 0.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF3D58C.toInt() })
+    return b
+  }
+
+  /** Seven dots for one habit's week, Sunday first: filled done, ringed not done, dashed still to come. */
+  fun dots(states: JSONArray?, todayIndex: Int, tint: Int, dark: Boolean, d: Int = 40): Bitmap {
+    val gap = d / 3
+    val w = 7 * d + 6 * gap + 6
+    val b = Bitmap.createBitmap(w, d + 6, Bitmap.Config.ARGB_8888)
+    val c = Canvas(b)
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint }
+    val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = d * 0.1f; color = tint; alpha = 130 }
+    val future = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE; strokeWidth = d * 0.08f; color = if (dark) 0xFF5D5B6C.toInt() else 0xFFCFCBD9.toInt()
+      pathEffect = DashPathEffect(floatArrayOf(d * 0.18f, d * 0.12f), 0f)
+    }
+    val now = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = d * 0.07f; color = if (dark) Color.WHITE else 0xFF2C2B36.toInt() }
+    for (i in 0 until 7) {
+      val cx = 3 + i * (d + gap) + d / 2f
+      val cy = 3 + d / 2f
+      val r = d / 2f - d * 0.08f
+      when (states?.optInt(i, 0) ?: 0) {
+        1 -> c.drawCircle(cx, cy, r, fill)
+        2 -> c.drawCircle(cx, cy, r, future)
+        else -> c.drawCircle(cx, cy, r, ring)
+      }
+      if (i == todayIndex) c.drawCircle(cx, cy, r + d * 0.12f, now)
+    }
+    return b
+  }
+
+  /** Let the Session widget redraw itself when the session should be over. No exact-alarm permission needed. */
+  fun wakeAt(ctx: Context, at: Long) {
+    val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val ids = AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, SessionWidget::class.java))
+    val i = Intent(ctx, SessionWidget::class.java).apply {
+      action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+      putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+    }
+    val pi = PendingIntent.getBroadcast(ctx, 9001, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    am.set(AlarmManager.RTC, at + 1500, pi)
+  }
+}
+
+/** Shared by all eight: read the summary once, draw each placed copy. */
+abstract class FuwaWidget : AppWidgetProvider() {
+  abstract fun build(ctx: Context, d: JSONObject?): RemoteViews
+
+  override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
+    val d = FuwaWidgets.read(ctx)
+    for (id in ids) {
+      try { mgr.updateAppWidget(id, build(ctx, d)) } catch (e: Exception) { /* leave the last good drawing */ }
+    }
+  }
+}
+
+/** Start: the companion suggests what's next, with a start button for up to two habits not done today. */
+class StartWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_start)
+    v.setImageViewBitmap(R.id.w_face, FuwaWidgets.face(ctx, d?.optString("look")))
+    val habits = d?.optJSONArray("habits") ?: JSONArray()
+    val total = habits.length()
+    v.setTextViewText(R.id.w_title, d?.optString("hello2")?.takeIf { it.isNotEmpty() } ?: "Open Fuwa Focus to begin")
+    v.setTextViewText(R.id.w_sub, if (total > 0) "${d?.optInt("done") ?: 0} of $total done today · ${d?.optInt("min") ?: 0} min" else "Add a habit in the app")
+    val open = (0 until total).map { habits.getJSONObject(it) }.filter { !it.optBoolean("done") }.sortedBy { it.optInt("week") >= it.optInt("goal", 7) }
+    val chips = listOf(R.id.w_chip1 to R.id.w_chip1_text, R.id.w_chip2 to R.id.w_chip2_text)
+    for ((i, ids) in chips.withIndex()) {
+      val h = open.getOrNull(i)
+      if (h == null) { v.setViewVisibility(ids.first, View.GONE); continue }
+      v.setViewVisibility(ids.first, View.VISIBLE)
+      v.setTextViewText(ids.second, "▶  " + h.optString("name"))
+      val tint = FuwaWidgets.color(h.optString("color"), 0xFF4C7D67.toInt())
+      /* Habit colours are made for light cards; on the dark card they are lightened so the name stays readable. */
+      v.setTextColor(ids.second, if (FuwaWidgets.night(ctx)) androidx.core.graphics.ColorUtils.blendARGB(tint, Color.WHITE, 0.4f) else tint)
+      v.setContentDescription(ids.first, "Start " + h.optString("name"))
+      v.setOnClickPendingIntent(ids.first, FuwaWidgets.open(ctx, "start", h.optString("id"), 100 + i))
+    }
+    v.setViewVisibility(R.id.w_alldone, if (total > 0 && open.isEmpty()) View.VISIBLE else View.GONE)
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "open", "habits", 109))
+    return v
+  }
+}
+
+/** Today: a ring of habits done today, and today's minutes. */
+class TodayWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_today)
+    val total = d?.optJSONArray("habits")?.length() ?: 0
+    val done = d?.optInt("done") ?: 0
+    v.setImageViewBitmap(R.id.w_ring, FuwaWidgets.ring(done, total, FuwaWidgets.night(ctx)))
+    v.setContentDescription(R.id.w_ring, "$done of $total habits done today")
+    v.setTextViewText(R.id.w_sub, "${d?.optInt("min") ?: 0} min today")
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "open", "habits", 200))
+    return v
+  }
+}
+
+/** Garden: the petals, short form for big numbers. */
+class GardenWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_garden)
+    val n = d?.optLong("petals") ?: 0L
+    v.setImageViewBitmap(R.id.w_flower, FuwaWidgets.flower())
+    v.setTextViewText(R.id.w_count, "✿ " + FuwaWidgets.compact(n))
+    v.setContentDescription(R.id.w_root, "$n petals. Open the Garden")
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "open", "shop", 300))
+    return v
+  }
+}
+
+/** Session: a running session counts down here, with pause. Otherwise: start a focus session. */
+class SessionWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_session)
+    v.setImageViewBitmap(R.id.w_face, FuwaWidgets.face(ctx, d?.optString("look"), 96))
+    val run = d?.optJSONObject("run")
+    val endAt = if (run != null && !run.isNull("endAt")) run.optLong("endAt") else 0L
+    val now = System.currentTimeMillis()
+    val label = run?.optString("label")?.takeIf { it.isNotEmpty() } ?: "Focus"
+    val mode = when (run?.optString("mode")) { "short", "long" -> "Break"; else -> label }
+    if (run != null && run.optBoolean("on") && endAt > now) {
+      v.setTextViewText(R.id.w_title, mode)
+      v.setViewVisibility(R.id.w_clock, View.VISIBLE)
+      v.setChronometer(R.id.w_clock, SystemClock.elapsedRealtime() + (endAt - now), null, true)
+      v.setChronometerCountDown(R.id.w_clock, true)
+      v.setTextViewText(R.id.w_sub, "until " + FuwaWidgets.timeOf(ctx, endAt))
+      v.setTextViewText(R.id.w_btn, "❚❚")
+      v.setContentDescription(R.id.w_btn, "Pause")
+      v.setOnClickPendingIntent(R.id.w_btn, FuwaWidgets.open(ctx, "pause", "", 400))
+      FuwaWidgets.wakeAt(ctx, endAt)
+    } else if (run != null && run.optBoolean("on") && run.optBoolean("flow")) {
+      v.setTextViewText(R.id.w_title, label)
+      v.setViewVisibility(R.id.w_clock, View.GONE)
+      v.setTextViewText(R.id.w_sub, "Flowing. Stop when you're ready.")
+      v.setTextViewText(R.id.w_btn, "❚❚")
+      v.setContentDescription(R.id.w_btn, "Pause")
+      v.setOnClickPendingIntent(R.id.w_btn, FuwaWidgets.open(ctx, "pause", "", 400))
+    } else {
+      val paused = run != null && run.optBoolean("began") && !run.optBoolean("on")
+      v.setTextViewText(R.id.w_title, if (paused) "$label · paused" else "Ready when you are")
+      v.setViewVisibility(R.id.w_clock, View.GONE)
+      val left = run?.optInt("left") ?: 0
+      v.setTextViewText(R.id.w_sub, if (paused) "${(left + 59) / 60} min left" else "Focus ${d?.optInt("focus", 25) ?: 25} min · $label")
+      v.setTextViewText(R.id.w_btn, "▶")
+      v.setContentDescription(R.id.w_btn, if (paused) "Carry on" else "Start a focus session")
+      v.setOnClickPendingIntent(R.id.w_btn, FuwaWidgets.open(ctx, "start", "", 401))
+    }
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "open", "timer", 402))
+    return v
+  }
+}
+
+/** Week: each habit's week as seven dots, with how many days of its goal. */
+class WeekWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_week)
+    v.removeAllViews(R.id.w_rows)
+    val habits = d?.optJSONArray("habits") ?: JSONArray()
+    val dark = FuwaWidgets.night(ctx)
+    val todayIndex = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1
+    for (i in 0 until minOf(habits.length(), 5)) {
+      val h = habits.getJSONObject(i)
+      val row = RemoteViews(ctx.packageName, R.layout.w_week_row)
+      row.setTextViewText(R.id.w_name, h.optString("name"))
+      row.setImageViewBitmap(R.id.w_dots, FuwaWidgets.dots(h.optJSONArray("days"), todayIndex, FuwaWidgets.color(h.optString("color"), 0xFF4C7D67.toInt()), dark))
+      row.setTextViewText(R.id.w_count, "${h.optInt("week")}/${h.optInt("goal", 7)}")
+      row.setContentDescription(R.id.w_dots, "${h.optString("name")}: ${h.optInt("week")} of ${h.optInt("goal", 7)} days this week")
+      v.addView(R.id.w_rows, row)
+    }
+    v.setViewVisibility(R.id.w_empty, if (habits.length() == 0) View.VISIBLE else View.GONE)
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "open", "habits", 500))
+    return v
+  }
+}
+
+/** Notebook: Hana's pick for today, if there is one. Tapping opens the Notebook. */
+class NoteWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_note)
+    v.setImageViewBitmap(R.id.w_face, FuwaWidgets.face(ctx, d?.optString("look"), 80))
+    val pick = d?.optJSONObject("pick")
+    if (pick != null && pick.optString("text").isNotEmpty()) {
+      val book = pick.optString("book")
+      v.setTextViewText(R.id.w_title, "From your notebook" + if (book.isNotEmpty()) " · $book" else "")
+      v.setTextViewText(R.id.w_text, pick.optString("text"))
+      v.setTextViewText(R.id.w_action, if (pick.optString("kind") == "question") "Did you find out? Tap to answer ›" else "Still true? Tap to look ›")
+    } else {
+      v.setTextViewText(R.id.w_title, "Your notebook")
+      v.setTextViewText(R.id.w_text, "Nothing to bring back today. Now and then, an older note shows up here.")
+      v.setTextViewText(R.id.w_action, "Open the notebook ›")
+    }
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "notebook", "", 600))
+    return v
+  }
+}
+
+/** Quick start: one tap starts a focus session for the next habit. */
+class QuickWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_quick)
+    val next = d?.optJSONObject("next")
+    v.setTextViewText(R.id.w_title, "Focus ${d?.optInt("focus", 25) ?: 25}")
+    v.setTextViewText(R.id.w_sub, next?.optString("name") ?: "Any habit")
+    v.setContentDescription(R.id.w_root, "Start a ${d?.optInt("focus", 25) ?: 25} minute focus session" + (next?.let { " for " + it.optString("name") } ?: ""))
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "start", next?.optString("id") ?: "", 700))
+    return v
+  }
+}
+
+/** Hana says: a tiny greeting. */
+class HelloWidget : FuwaWidget() {
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_hello)
+    v.setImageViewBitmap(R.id.w_face, FuwaWidgets.face(ctx, d?.optString("look"), 96))
+    v.setTextViewText(R.id.w_title, d?.optString("hello")?.takeIf { it.isNotEmpty() } ?: "Hello")
+    v.setTextViewText(R.id.w_sub, d?.optString("hello2")?.takeIf { it.isNotEmpty() } ?: "Gently does it ✿")
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "open", "timer", 800))
+    return v
+  }
+}

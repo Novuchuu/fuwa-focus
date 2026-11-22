@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fuwa Focus widgets (Widgets.kt): light colours. values-night/w_colors.xml has the dark ones. -->
+<resources>
+  <color name="w_card">#F7FBFBFD</color>
+  <color name="w_ink">#2C2B36</color>
+  <color name="w_soft">#5F5D6E</color>
+  <color name="w_accent">#4C7D67</color>
+  <color name="w_accent_soft">#DCEBE3</color>
+  <color name="w_accent_ink">#FFFFFF</color>
+  <color name="w_mark">#6B5A9C</color>
+  <color name="w_chip">#EEF0F3</color>
+  <!-- The soft circle behind the companion (the pictures are cut out, so it shows around them). -->
+  <color name="w_face_tile">#E7F1EC</color>
+  <color name="w_quote">#A594DD</color>
+  <!-- Example habit colours for the widget picker previews. -->
+  <color name="w_prev_reading">#CF5F84</color>
+  <color name="w_prev_stretch">#2F8F62</color>
+</resources>

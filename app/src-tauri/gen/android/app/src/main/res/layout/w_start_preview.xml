@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget picker shows for Start (example content). The live widget is w_start.xml. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/w_card_bg" android:orientation="horizontal" android:padding="14dp" android:gravity="center_vertical">
+  <ImageView android:layout_width="56dp" android:layout_height="56dp" android:src="@drawable/w_prev_face" android:importantForAccessibility="no" />
+  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Reading next?"
+      android:textColor="@color/w_ink" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="2 of 4 done today · 60 min"
+      android:textColor="@color/w_soft" android:textSize="12sp" android:maxLines="1" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+      <TextView android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:background="@drawable/w_chip_bg" android:gravity="center"
+        android:text="▶  Reading" android:textColor="@color/w_prev_reading" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" />
+      <TextView android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginStart="6dp" android:background="@drawable/w_chip_bg" android:gravity="center"
+        android:text="▶  Stretch" android:textColor="@color/w_prev_stretch" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" />
+    </LinearLayout>
+  </LinearLayout>
+</LinearLayout>

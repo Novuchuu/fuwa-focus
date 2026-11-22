@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop",
+  "description": "Desktop only: the main window may change its own title (time left in the taskbar) and its keep-on-top setting.",
+  "platforms": ["windows", "macOS", "linux"],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:window:allow-set-title",
+    "core:window:allow-set-always-on-top"
+  ]
+}
