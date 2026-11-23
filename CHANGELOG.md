@@ -5,7 +5,7 @@ the newest release is at the top.
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-11-23
+## [0.4.0] - 2026-11-23
 
 ### Added
 - Each device says when another paired device has a newer version ("Desktop has a newer version 0.3.2",
