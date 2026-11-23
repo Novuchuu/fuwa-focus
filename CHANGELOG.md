@@ -8,13 +8,14 @@ the newest release is at the top.
 ## [0.3.1] - 2026-11-22
 
 ### Changed
-- Putting habits and notebooks in order: hold one → **Rearrange**. Each gets a ≡ handle to drag (or arrow keys),
-  and a Done bar at the bottom. Holding no longer starts a drag by itself.
+- Putting habits and notebooks in order: hold one until the menu opens, then keep holding and slide it where it
+  goes. Or pick **Rearrange** in the menu: each gets a ≡ handle to drag (or arrow keys), and a Done bar.
 - The hold menu opens a little sooner (before Android's own long-press).
 - "How this works" is gone from Edit habits.
 
 ### Fixed
-- On phones, holding a habit or notebook could start a drag instead of opening the menu.
+- On phones, holding a habit or notebook could start a drag instead of opening the menu: a drag now only starts
+  once the finger really slides.
 - The "newer version" banner on the phone said "Update this PC". It now says "Update this phone", names the
   device that has the newer version, and its Update button gets the new version from the PC over Wi-Fi.
 - The top row of squares in the Grid view was cut off a little.

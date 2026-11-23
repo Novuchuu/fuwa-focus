@@ -2,9 +2,9 @@
  * Holding things. Press and hold a habit, a notebook or a note: it lifts, the phone gives a small buzz, and a menu
  * of what you can do with it opens next to it (HoldMenu.svelte). On a computer, right-click opens the same menu.
  *
- * Things that can be put in order (habits, notebooks) have "Rearrange" in that menu. It turns on rearranging for
- * that list: each item gets a ≡ handle to drag it by, and a bar at the bottom says Done. Only the handle drags, so
- * the page still scrolls normally, and a hold never turns into a drag by accident.
+ * Things that can be put in order (habits, notebooks) can be moved two ways: keep holding after the menu opens and
+ * slide the finger (past DRAG_START, so a shaky thumb doesn't start a drag), and the thing follows it; or pick
+ * "Rearrange" in the menu, which gives each item in the list a ≡ handle to drag, and a Done bar at the bottom.
  *
  * Every choice in a hold menu is also on screen somewhere (a ⋯ or × button), so nothing depends on holding:
  * screen readers and keyboards use those. The ≡ handles also move with the arrow keys.
@@ -50,6 +50,8 @@ export const held = $state<{ menu: { items: HoldItem[]; label: string; rect: DOM
 /* A little shorter than Android's own long-press (about 400 ms), so the app's menu opens before the system's. */
 const HOLD_MS = 380;
 const SLOP = 10;
+/* How far the finger must slide, after the menu has opened, before the held thing starts moving instead. */
+const DRAG_START = 28;
 
 export function tick(): void {
   if (inApp() && onPhone()) {
@@ -109,7 +111,7 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   let o = opts;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let fired = false;
-  let sx = 0, sy = 0;
+  let sx = 0, sy = 0, lastX = 0, lastY = 0;
   node.classList.add('holdable');
 
   const clear = () => {
@@ -121,31 +123,50 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   function down(e: PointerEvent) {
     if (!e.isPrimary || e.button !== 0 || held.arranging) return;
     fired = false;
-    sx = e.clientX;
-    sy = e.clientY;
+    sx = lastX = e.clientX;
+    sy = lastY = e.clientY;
+    const pid = e.pointerId;
     clear();
     timer = setTimeout(() => {
       timer = null;
       fired = true;
+      sx = lastX;
+      sy = lastY;
+      try {
+        node.setPointerCapture(pid);
+      } catch {
+        /* the finger already lifted */
+      }
       tick();
       openMenu(node, o);
     }, HOLD_MS);
   }
   function move(e: PointerEvent) {
-    if (e.isPrimary && !fired && Math.hypot(e.clientX - sx, e.clientY - sy) > SLOP) clear();
+    if (!e.isPrimary) return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (dragging) return dragTo(e.clientX, e.clientY);
+    const far = Math.hypot(e.clientX - sx, e.clientY - sy);
+    if (!fired && far > SLOP) clear();
+    else if (fired && o.drag && far > DRAG_START) {
+      held.menu = null;
+      beginDrag(e.clientX, e.clientY);
+    }
   }
   function up() {
     clear();
+    if (dragging) endDrag();
     if (fired) swallowClick();
     fired = false;
   }
   function cancel() {
     clear();
+    if (dragging) endDrag();
     fired = false;
   }
-  /* Once the menu is open, the finger moving shouldn't scroll the page underneath it. */
+  /* Once the menu is open (or the thing is moving), the finger shouldn't scroll the page underneath. */
   function touchMove(e: TouchEvent) {
-    if (fired) e.preventDefault();
+    if (fired || dragging) e.preventDefault();
   }
   /* Right-click on a computer; on a phone the browser's own long-press menu is kept away. */
   function context(e: MouseEvent) {
@@ -195,26 +216,21 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       .map((x) => x.closest<HTMLElement>(`[data-hold-group="${g}"]`))
       .find((x): x is HTMLElement => !!x && x !== node);
   }
-  function hDown(e: PointerEvent) {
-    if (!e.isPrimary || !o.drag) return;
-    e.preventDefault();
-    e.stopPropagation();
-    handle!.setPointerCapture(e.pointerId);
+  function beginDrag(x: number, y: number) {
     dragging = true;
     const r = node.getBoundingClientRect();
     left0 = r.left;
     top0 = r.top;
     tx = ty = 0;
-    hx = px = e.clientX;
-    hy = py = e.clientY;
+    hx = px = x;
+    hy = py = y;
     node.classList.add('dragging');
     tick();
     raf = requestAnimationFrame(autoScroll);
   }
-  function hMove(e: PointerEvent) {
-    if (!dragging) return;
-    px = e.clientX;
-    py = e.clientY;
+  function dragTo(x: number, y: number) {
+    px = x;
+    py = y;
     place();
     if (Date.now() - lastMove < 120) return;
     const under = overOther();
@@ -224,14 +240,26 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       requestAnimationFrame(place);
     }
   }
-  function hUp() {
-    if (!dragging) return;
+  function endDrag() {
     dragging = false;
     cancelAnimationFrame(raf);
     node.classList.remove('dragging');
     node.style.transform = '';
     tx = ty = 0;
     o.drag?.done();
+  }
+  function hDown(e: PointerEvent) {
+    if (!e.isPrimary || !o.drag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handle!.setPointerCapture(e.pointerId);
+    beginDrag(e.clientX, e.clientY);
+  }
+  function hMove(e: PointerEvent) {
+    if (dragging) dragTo(e.clientX, e.clientY);
+  }
+  function hUp() {
+    if (dragging) endDrag();
   }
   /* Arrow keys on a focused handle move it one place. */
   function hKey(e: KeyboardEvent) {
