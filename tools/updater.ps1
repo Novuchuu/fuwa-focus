@@ -129,6 +129,8 @@ try {
         $bmp = New-Object System.Windows.Media.Imaging.BitmapImage
         $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = New-Object System.Uri($iconPath); $bmp.EndInit()
         $ui.Icon.Source = $bmp
+        # The same picture in the title bar and on the taskbar.
+        $win.Icon = $bmp
     }
 
     $wasInstalled = [bool](Find-Exe $installDir)

@@ -16,7 +16,11 @@ echo NDK_HOME=%NDK_HOME% >> "%LOG%"
 rem Bring the packages in line with package.json first (new plugins get installed here).
 call npm install --no-audit --no-fund >> "%LOG%" 2>&1
 if errorlevel 1 goto fail
-call npm run tauri android build -- --apk >> "%LOG%" 2>&1
+rem Only 64-bit ARM phones (nearly every phone from the last ten years): a quarter of the compiling of all four kinds,
+rem and a much smaller APK. "set FUWA_ALL_ABIS=1" first to build for old 32-bit phones and emulators too.
+set "ABI=--target aarch64"
+if defined FUWA_ALL_ABIS set "ABI="
+call npm run tauri android build -- --apk %ABI% >> "%LOG%" 2>&1
 if errorlevel 1 goto fail
 set "APK=%HERE%app\src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release-unsigned.apk"
 if not exist "%APK%" goto fail

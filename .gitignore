@@ -13,3 +13,4 @@ signing/
 release/
 apk/*.version
 tools/last-build-log.txt
+*.lnk

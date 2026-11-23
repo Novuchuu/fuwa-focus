@@ -76,6 +76,26 @@ function Set-AppVersion([string]$v) {
     }
 }
 
+# Shortcuts in the project folder with the Fuwa Focus icon, that open these windows with no console at all:
+# "Build Fuwa Focus" (this window) and "Update Fuwa Focus on this PC" (tools\updater.ps1). Remade every time this
+# window opens, so they keep pointing at the right place if the folder moves.
+function Update-Shortcuts {
+    $ico = Join-Path $app 'src-tauri\icons\icon.ico'
+    $sh = New-Object -ComObject WScript.Shell
+    foreach ($s in @(
+        @{ Name = 'Build Fuwa Focus'; Script = 'builder.ps1'; Desc = 'Build the Windows installer and the Android app for a release' },
+        @{ Name = 'Update Fuwa Focus on this PC'; Script = 'updater.ps1'; Desc = 'Rebuild Fuwa Focus from this folder and install it on this PC' }
+    )) {
+        $lnk = $sh.CreateShortcut((Join-Path $root ($s.Name + '.lnk')))
+        $lnk.TargetPath = Join-Path $env:WINDIR 'System32\conhost.exe'
+        $lnk.Arguments = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot $s.Script) + '"'
+        $lnk.WorkingDirectory = $root
+        if (Test-Path -LiteralPath $ico) { $lnk.IconLocation = $ico + ',0' }
+        $lnk.Description = $s.Desc
+        $lnk.Save()
+    }
+}
+
 if ($SelfTest) {
     $a = Get-Phase "  [1/3] Packages`nadded 1 package" 0
     $b = Get-Phase "  [2/3] Windows installer`n   Compiling serde v1.0.0`n   Compiling tauri v2.9.0" $a.Index
@@ -89,6 +109,7 @@ if ($SelfTest) {
 }
 
 try {
+    try { Update-Shortcuts } catch { }
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
     $xaml = @'
@@ -171,6 +192,8 @@ try {
         $bmp = New-Object System.Windows.Media.Imaging.BitmapImage
         $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = New-Object System.Uri($iconPath); $bmp.EndInit()
         $ui.Icon.Source = $bmp
+        # The same picture in the title bar and on the taskbar.
+        $win.Icon = $bmp
     }
     $brush = New-Object System.Windows.Media.BrushConverter
 
