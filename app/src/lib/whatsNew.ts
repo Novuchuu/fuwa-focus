@@ -13,7 +13,7 @@ export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
     v: '0.4.1',
     items: [
-      { icon: '📅', title: 'Two new Timer looks', text: 'A flip calendar and a bookmark ribbon. Pick one in Settings → Timer look.' },
+      { icon: '📅', title: 'Three new Timer looks', text: 'A flip calendar, a bookmark ribbon and a round window. See them all in Settings → Timer look.' },
       { icon: '↕', title: 'Rearrange', text: 'Put your habits and notebooks in any order: tap Rearrange, then drag the ≡ handles.' },
       { icon: '💌', title: 'Shared with you', text: 'Companions and sounds from friends now open in one place, at the bottom of the Garden.' },
       { icon: '🤫', title: 'Quiet companions', text: 'Your own companions can say as many lines as you like, and stay quiet where you leave them blank.' }

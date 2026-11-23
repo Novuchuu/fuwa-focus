@@ -602,3 +602,20 @@ body.arrangingOn .app{padding-bottom:96px}
 .fRib .modeLabel{position:relative;font-size:.68rem;letter-spacing:.3em}
 .faceSeg{flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){.fRibFill{transition:none}}
+/* Timer look: round window. */
+.fWin{position:relative;width:min(230px,62vw);aspect-ratio:1;border-radius:50%;border:7px double var(--rule);background:var(--card-solid);display:grid;place-content:center;justify-items:center;gap:8px;box-sizing:border-box}
+.fWinRing{position:absolute;inset:-14px;width:calc(100% + 28px);height:calc(100% + 28px);transform:rotate(-90deg)}
+.fWinRing circle{fill:none;stroke:var(--accent-soft);stroke-width:2.2}
+.fWinRing circle.on{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:295.3;transition:stroke-dashoffset .9s linear}
+.fWin .stamp{width:46px;aspect-ratio:1;border-radius:50%;border:2.5px solid var(--mark);color:var(--mark);display:grid;place-items:center;font-family:var(--display);font-size:.9rem;line-height:1.05;text-align:center;transform:rotate(-8deg)}
+.fWinTime{font-family:var(--display);font-size:clamp(2.4rem,11vw,3.2rem);font-variant-numeric:tabular-nums;line-height:1;min-width:5.4ch;text-align:center}
+.fWin .modeLabel{font-size:.68rem;letter-spacing:.3em}
+/* Settings → Timer look: a small still preview of each look. */
+.facePick{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.faceOpt{display:grid;gap:6px;padding:8px;border:1.5px solid var(--rule);border-radius:16px;background:var(--card);color:var(--ink);font:inherit;text-align:center;cursor:pointer}
+.faceOpt[aria-pressed="true"]{border:2px solid var(--accent);background:var(--accent-soft)}
+.facePrev{position:relative;display:block;height:120px;overflow:hidden;border-radius:10px;background:var(--bg);pointer-events:none}
+.facePrevIn{position:absolute;left:50%;top:50%;width:390px;transform:translate(-50%,-50%) scale(.4)}
+.facePrevIn .stage{max-width:300px}
+.faceName{font-size:.85rem}
+@media (prefers-reduced-motion:reduce){.fWinRing circle.on{transition:none}}

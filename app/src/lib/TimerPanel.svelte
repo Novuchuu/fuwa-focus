@@ -6,13 +6,13 @@
   import { minutesOn } from './habits';
   import { clock as calendar } from './clock.svelte';
   import { clockText } from './dates';
-  import Bouquet from './Bouquet.svelte';
   import Mascot from './Mascot.svelte';
   import NowPlaying from './NowPlaying.svelte';
   import DurationRibbon from './DurationRibbon.svelte';
   import { pose, activeLook, dropNoteFiles } from './mine.svelte';
   import NoteComposer from './NoteComposer.svelte';
   import NoteFull from './NoteFull.svelte';
+  import TimerFace from './TimerFace.svelte';
   import type { NoteMedia } from './types';
 
   const MODES = { focus: { k: '集中', l: 'Focus' }, short: { k: '休憩', l: 'Short break' }, long: { k: '休息', l: 'Long break' } };
@@ -104,50 +104,7 @@
 </script>
 
 <section class="panel" id="p-timer" aria-label="Timer">
-  {#if S.face === 'flowers'}
-  <div class="stage">
-    <Bouquet />
-    <div class="ticket">
-      <span class="dots">•••</span>
-      <span class="kanji">{MODES[T.mode].k}</span>
-      <span class="time" role="timer">{clock}</span>
-      <span class="modeLabel">{modeLabel}</span>
-      <span class="dots">•••</span>
-    </div>
-  </div>
-  {:else if S.face === 'calendar'}
-  <!-- A desk flip calendar: rings on top, the mode on the coloured band, the minutes as the big date. -->
-  <div class="slipStage">
-    <div class="flipCal">
-      <span class="fcRings" aria-hidden="true"><i></i><i></i></span>
-      <span class="fcBand">{MODES[T.mode].k}<small>{modeLabel}</small></span>
-      <span class="fcPage" role="timer"><b>{clock.split(':')[0]}</b><span>:{clock.split(':')[1] ?? '00'}</span>{#if !countsUp()}<span class="slipBar" aria-hidden="true"><i style="width:{doneShare * 100}%"></i></span>{/if}</span>
-      <span class="fcUnder" aria-hidden="true"></span>
-    </div>
-  </div>
-  {:else if S.face === 'ribbon'}
-  <!-- A bookmark ribbon: the mode down the ribbon, the time below it, filling from the top as it goes. -->
-  <div class="slipStage">
-    <div class="fRib">
-      {#if !countsUp()}<span class="fRibFill" aria-hidden="true" style="height:{doneShare * 100}%"></span>{/if}
-      <span class="fRibK">{MODES[T.mode].k}</span>
-      <span class="fRibTime" role="timer">{clock}</span>
-      <span class="modeLabel">{modeLabel}</span>
-    </div>
-  </div>
-  {:else}
-  <!-- The paper slip: the mode as a little stamp, the time, and a strip along the bottom that fills as it goes. -->
-  <div class="slipStage">
-    <div class="slip">
-      <span class="stamp" aria-hidden="true">{MODES[T.mode].k[0]}<br />{MODES[T.mode].k[1]}</span>
-      <span class="slipText">
-        <span class="slipTime" role="timer">{clock}</span>
-        <span class="modeLabel">{modeLabel}</span>
-      </span>
-      {#if !countsUp()}<span class="slipBar" aria-hidden="true"><i style="width:{doneShare * 100}%"></i></span>{/if}
-    </div>
-  </div>
-  {/if}
+  <TimerFace face={S.face} k={MODES[T.mode].k} {clock} label={modeLabel} share={countsUp() ? null : doneShare} />
   {#if pomodoro}
     <div class="round" role="img" aria-label={roundText}>
       <div class="roundDots" aria-hidden="true">

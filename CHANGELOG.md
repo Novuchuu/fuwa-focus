@@ -8,8 +8,10 @@ the newest release is at the top.
 ## [0.4.1] - 2026-11-23
 
 ### Added
-- Two more Timer looks in Settings → Timer look: **Flip calendar** (the minutes as the big date, the mode on the
-  coloured band) and **Bookmark** (a ribbon that fills from the top as the session goes).
+- Three more Timer looks: **Flip calendar** (the minutes as the big date, the mode on the coloured band),
+  **Bookmark** (a ribbon that fills from the top as the session goes) and **Round window** (the time in a round
+  window, with a ring filling around it).
+- Settings → Timer look shows a small preview of every look to pick from.
 - **Rearrange** links on Habits and on the Notebook shelf, to put them in order with the ≡ handles.
 - One place for files shared from Fuwa Focus: Garden → **Shared with you** opens a companion or a sound.
 

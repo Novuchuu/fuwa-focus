@@ -486,7 +486,7 @@ export function sanitize(raw: unknown): AppState {
     trash,
     moved,
     apart: cleanApart(raw.apart),
-    face: raw.face === 'flowers' || raw.face === 'calendar' || raw.face === 'ribbon' ? raw.face : 'slip',
+    face: raw.face === 'flowers' || raw.face === 'calendar' || raw.face === 'ribbon' || raw.face === 'window' ? raw.face : 'slip',
     labs: { chapters: bool(labs.chapters, false), hold: bool(labs.hold, false), select: bool(labs.select, false) },
     lock: { on: bool(lock.on, true), chip: bool(lock.chip, true), private: bool(lock.private, false) },
     icon: ICONS.some((x) => x.id === raw.icon) ? (raw.icon as string) : ''
