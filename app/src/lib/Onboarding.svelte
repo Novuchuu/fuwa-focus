@@ -28,6 +28,14 @@
   let other = $state(false);
   let days = $state(3);
   let mins = $state<number | null>(25);
+  /* "Custom": minutes typed in. */
+  let custom = $state(false);
+  let customText = $state('');
+  function setCustom(v: string) {
+    customText = v.replace(/\D/g, '').slice(0, 3);
+    const n = Number(customText);
+    mins = n >= 1 ? Math.min(n, 600) : null;
+  }
   /* How sessions are timed (Settings > How you focus). The Timer comes first. */
   let style = $state<Style>(S.style);
   const STYLE_PICK: [Style, string][] = [
@@ -164,9 +172,15 @@
         <p class="sub small tight">{days === 7 ? 'Every day.' : `${days} ${days === 1 ? 'day' : 'days'}. Rest days are part of the plan.`}</p>
         <b class="lab" id="obMins">For how long each time?</b>
         <div class="chips" role="radiogroup" aria-labelledby="obMins">
-          {#each [15, 25, 40, null] as m (m)}
-            <button type="button" role="radio" aria-checked={mins === m} class="chip" onclick={() => (mins = m)}>{m ? m + ' min' : 'Any length'}</button>
+          {#each [15, 25] as m (m)}
+            <button type="button" role="radio" aria-checked={!custom && mins === m} class="chip" onclick={() => { custom = false; mins = m; }}>{m} min</button>
           {/each}
+          {#if custom}
+            <label class="chip custom on"><input type="text" inputmode="numeric" maxlength="3" placeholder="30" aria-label="Minutes each time" value={customText} oninput={(e) => setCustom(e.currentTarget.value)} />min</label>
+          {:else}
+            <button type="button" role="radio" aria-checked="false" class="chip" onclick={() => { custom = true; setCustom(customText); requestAnimationFrame(() => (document.querySelector('.chip.custom input') as HTMLInputElement | null)?.focus()); }}>Custom</button>
+          {/if}
+          <button type="button" role="radio" aria-checked={!custom && mins === null} class="chip" onclick={() => { custom = false; mins = null; }}>Any length</button>
         </div>
         <div class="cta">
           <button type="button" class="btn big" disabled={!habit.trim()} onclick={next}>{habit.trim() ? `Add ${habit.trim()}` : 'Pick one above'}</button>
@@ -249,7 +263,10 @@
   .hint{display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--mark) 10%,var(--card-solid));font-size:.88rem;line-height:1.5}
   .chips{display:flex;gap:8px;flex-wrap:wrap}
   .chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:var(--card-solid);color:var(--ink);font:inherit;font-size:.9rem}
-  .chip[aria-pressed="true"],.chip[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft);font-weight:700}
+  .chip[aria-pressed="true"],.chip[aria-checked="true"],.chip.on{border-color:var(--accent);background:var(--accent-soft);font-weight:700}
+  label.chip.custom{display:inline-flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;cursor:text}
+  label.chip.custom input{flex:none;width:2.1em;min-width:0;min-height:0;height:auto;margin:0;border:0;border-radius:0;border-bottom:1.5px solid var(--accent);background:none;box-shadow:none;color:var(--ink);font:inherit;font-weight:700;text-align:center;padding:2px 0}
+  .chip.custom input:focus{outline:none}
   .lab{font-size:.9rem;margin-bottom:-6px}
   .days{display:flex;justify-content:space-between;gap:4px}
   .days button{width:42px;height:42px;border-radius:50%;border:1px solid var(--rule);background:var(--card-solid);color:var(--ink-soft);font:inherit;font-weight:700}
