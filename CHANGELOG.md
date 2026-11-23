@@ -7,6 +7,7 @@ the newest release is at the top.
 
 ### Changed
 - Onboarding: "For how long each time?" has Custom (type the minutes) in place of 40 min.
+- The Timer fits on a phone screen without scrolling: a smaller clock and Hana, and no label over the habit picker.
 
 ### Fixed
 - The welcome screens no longer run under the phone's status bar.

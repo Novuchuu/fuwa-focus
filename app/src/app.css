@@ -99,7 +99,7 @@ h2{font-family:var(--display);font-weight:500;font-size:1.15rem;margin:0;letter-
 .sub{color:var(--ink-soft);font-size:.85rem;margin:0}
 
 /* timer stage */
-.stage{position:relative;width:100%;max-width:min(440px,44dvh);aspect-ratio:1/1;margin:0 auto}
+.stage{position:relative;width:100%;max-width:min(440px,34dvh);aspect-ratio:1/1;margin:0 auto}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .ticket{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42%;height:80%;background:var(--card-solid);border:1px solid var(--line);outline:1px solid var(--line);outline-offset:4px;border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 4px;text-align:center}
 .dots{letter-spacing:.35em;color:var(--ink);font-size:.8rem;line-height:1}
@@ -540,3 +540,10 @@ input.switch:disabled{opacity:.5;cursor:default}
 .darkSeg{margin-top:6px}
 .themesLink{align-self:flex-start;margin-top:4px;min-height:40px;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:700}
 #gThemes{scroll-margin-top:90px}
+
+/* Timer: everything fits on a phone's screen without scrolling (F2 on the design canvas). */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+#p-timer .buddy{font-size:.92rem}
+#p-timer .buddy img{width:44px;height:44px}
+#p-timer .controls{gap:8px}
+#p-timer .today{margin:0;font-size:.82rem}

@@ -145,7 +145,7 @@
   {/if}
 
   <div class="controls">
-    <label class="f" for="link">This session I'll be focusing on
+    <label class="f" for="link"><span class="vh">This session I'll be focusing on</span>
       <select id="link" bind:value={S.link} onchange={save}>
         <option value="">Misc (nothing in particular)</option>
         {#each S.habits.filter((h) => !h.arch || h.id === S.link) as h (h.id)}<option value={h.id}>{h.name}</option>{/each}
