@@ -270,7 +270,7 @@
 
   <div class="about">
     <img src={pose(S.look, 'reading')} alt="" width="96" height="96" />
-    <p class="sub">Fuwa Focus 0.1.0</p>
+    <p class="sub">Fuwa Focus {__APP_VERSION__}</p>
   </div>
   {/if}
 </section>

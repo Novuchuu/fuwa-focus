@@ -24,6 +24,7 @@ the newest release is at the top.
 - Dragging a habit or notebook around a lot could leave it stuck out of place. Dragging past the edge of the
   window, letting go outside it, or pressing Esc now cancels the move and puts everything back.
 - Holding the same notebook a second time didn't open its menu.
+- The bottom of Settings always said "Fuwa Focus 0.1.0". It now shows the real version.
 
 ## [0.3.0] - 2026-11-22
 
