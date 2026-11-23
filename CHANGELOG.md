@@ -3,6 +3,11 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [Unreleased]
+
+### Fixed
+- The welcome screens no longer run under the phone's status bar.
+
 ## [0.2.0] - 2026-11-22
 
 Sync data format 2: a 0.2.0 device only syncs with 0.2.0 or newer. Update both.

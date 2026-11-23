@@ -211,7 +211,7 @@
 </div>
 
 <style>
-  .ob{position:relative;max-width:460px;margin:0 auto;width:100%;min-height:calc(100vh - 40px);min-height:calc(100dvh - 40px);display:flex;flex-direction:column;gap:14px;padding:4px 2px 20px;box-sizing:border-box}
+  .ob{position:relative;max-width:460px;margin:0 auto;width:100%;min-height:calc(100vh - 40px);min-height:calc(100dvh - 40px);display:flex;flex-direction:column;gap:14px;padding:calc(4px + env(safe-area-inset-top,0px)) 2px 20px;box-sizing:border-box}
   .petalsBg{position:fixed;inset:0;pointer-events:none;z-index:0}
   .petalsBg svg{position:absolute;opacity:.4}
   .petalsBg g{fill:color-mix(in srgb,var(--mark) 22%,transparent)}
