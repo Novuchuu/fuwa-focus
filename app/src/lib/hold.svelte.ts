@@ -1,5 +1,6 @@
 /*
- * The menu is experimental (Settings → Experimental → "Hold for a menu"). Holding and sliding to move a habit or
+ * On a computer the menu is always there (hold, or right-click); on a phone it's experimental (Settings →
+ * Experimental → "Hold for a menu on the phone"). Holding and sliding to move a habit or
  * notebook always works: with the menu off, a hold just lifts the thing (and buzzes) until the finger slides. Notes (`text: true`) keep their words selectable: on a computer a mouse hold selects
  * text, and right-click on selected words gives the usual menu; on a phone with "Select words in notes" on, a
  * press selects words instead of opening the menu.
@@ -130,7 +131,8 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
     timer = null;
   };
   const arranging = () => !!o.drag && held.arranging === o.drag.group;
-  const enabled = () => S.labs.hold;
+  /* The menu: always on a computer; on a phone only when switched on in Experimental. */
+  const enabled = () => S.labs.hold || !onPhone();
   /* Words that should stay selectable here: always with a mouse, and on a phone when that's switched on. */
   const selectable = (mouse: boolean) => !!o.text && (mouse || !onPhone() || S.labs.select);
 

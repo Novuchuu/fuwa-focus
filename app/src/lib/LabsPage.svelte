@@ -8,7 +8,7 @@
    */
   const LABS = [
     { key: 'chapters', name: 'Chapters', about: 'Split a habit into chapters, like Book 1 and Book 2. Shows on the habit page and as tabs in its notebook.' },
-    { key: 'hold', name: 'Hold for a menu', about: 'Press and hold a habit, notebook or note for its menu (right-click on a computer). Holding and sliding to move things works without this.' },
+    { key: 'hold', name: 'Hold for a menu on the phone', about: 'Press and hold a habit, notebook or note for its menu. (On a computer it always works, and so does right-click. Holding and sliding to move things works without this.)' },
     { key: 'select', name: 'Select words in notes on the phone', about: 'Press on the words of a note to select and copy part of it. (On a computer this always works.)' }
   ] as const;
   const SOON = [
