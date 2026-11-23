@@ -12,3 +12,4 @@ signing/
 *.tgz.part
 release/
 apk/*.version
+tools/last-build-log.txt

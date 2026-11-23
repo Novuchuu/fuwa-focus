@@ -3,7 +3,7 @@ rem Makes a GitHub release in one go: gets the latest code from GitHub, builds b
 rem publishes them as a release with the notes from CHANGELOG.md. It asks before publishing anything.
 rem
 rem   make-release.bat           get the code, build, publish
-rem   make-release.bat nobuild   publish what's already in release\ (when build-all.bat just ran)
+rem   make-release.bat nobuild   publish what's already in release\<version> (when build-all.bat just ran)
 rem
 rem Needs, once: Git and the GitHub CLI (winget install Git.Git GitHub.cli), and signing in (this asks).
 rem See RELEASING.md.
@@ -82,8 +82,9 @@ if not errorlevel 1 (
   echo   Version %VER% is already released on GitHub. Bump the version first ^(RELEASING.md, step 1^).
   goto fail
 )
+set "REL=%HERE%release\%VER%"
 if not exist "%REL%" mkdir "%REL%"
-set "NOTES=%REL%\notes-%VER%.md"
+set "NOTES=%REL%\notes.md"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tools\release-notes.ps1" -Version %VER% -Out "%NOTES%"
 if errorlevel 1 (
   echo   CHANGELOG.md has no section for %VER% yet. Add one first ^(RELEASING.md, step 2^).
@@ -101,23 +102,23 @@ if /i not "%~1"=="nobuild" (
 )
 for %%f in ("fuwa-focus-%VER%-setup.exe" "fuwa-focus-%VER%.apk" "SHA256SUMS.txt") do (
   if not exist "%REL%\%%~f" (
-    echo   %%~f is missing from release\. Run without "nobuild" to build it.
+    echo   %%~f is missing from release\%VER%. Run without "nobuild" to build it.
     goto fail
   )
 )
 findstr /c:"No release key found" "%HERE%apk\build-log.txt" >nul 2>nul
 if not errorlevel 1 (
-  echo   The APK in release\ was signed with the TEST key. Nothing was published.
+  echo   The APK in release\%VER% was signed with the TEST key. Nothing was published.
   goto fail
 )
 
 rem ---------- publish ----------
 echo.
 echo   Ready: Fuwa Focus %VER%
-echo     release\fuwa-focus-%VER%-setup.exe
-echo     release\fuwa-focus-%VER%.apk
-echo     release\SHA256SUMS.txt
-echo   Notes: release\notes-%VER%.md  ^(from CHANGELOG.md^)
+echo     release\%VER%\fuwa-focus-%VER%-setup.exe
+echo     release\%VER%\fuwa-focus-%VER%.apk
+echo     release\%VER%\SHA256SUMS.txt
+echo   Notes: release\%VER%\notes.md  ^(from CHANGELOG.md^)
 echo   Code: %SHA:~0,7% on main
 echo.
 choice /m "  Publish it on GitHub now"

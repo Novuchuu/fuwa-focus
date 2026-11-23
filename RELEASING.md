@@ -35,7 +35,9 @@ Releases live on GitHub under **Releases**, one per version tag (`v0.1.0`, `v0.2
    Needed once on the PC: Git and the GitHub CLI (`winget install Git.Git GitHub.cli`); the first run asks you to
    sign in to GitHub in the browser.
 
-   To only build (no release), double-click `build-all.bat`. `build-apk.bat` builds just the APK, and
+   To only build (no release), double-click `build-all.bat`: a window asks for the version (it sets the app's
+   version if you type a new one), builds both apps into `release\<version>\`, and can update the app on this PC
+   too. `build-all.bat console` does the same in a console window. `build-apk.bat` builds just the APK, and
    Settings → Updates (or `Update desktop app.bat`) builds and installs the desktop app.
 
 ## What a developer needs

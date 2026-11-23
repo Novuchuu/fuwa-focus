@@ -1,13 +1,18 @@
 @echo off
 rem Builds everything a release needs, in one go: the Windows installer and the signed Android APK. Both end up
-rem in release\ with the version in their names, with SHA256SUMS.txt. It doesn't install anything (for that, use
+rem in release\<version>\ with the version in their names, with SHA256SUMS.txt. It doesn't install anything (for that, use
 rem Settings > Updates in the app, or "Update desktop app.bat").
 rem Needs Node.js, Rust and Android Studio (SDK and NDK). The APK is signed with signing\ if it's there, otherwise
 rem with the test key, and this says so. See RELEASING.md.
-rem "build-all.bat nopause" doesn't wait at the end (make-release.bat uses that). Exit code 3: built, but with the
-rem test key.
+rem Double-clicked, it opens the build window (tools\builder.ps1): type the version, and it builds into
+rem release\<version>\. "build-all.bat console" runs it here in the console instead; "build-all.bat nopause" also
+rem doesn't wait at the end (the build window and make-release.bat use that). Exit code 3: built, but with the test key.
 setlocal
 set "HERE=%~dp0"
+if "%~1"=="" (
+  start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%HERE%tools\builder.ps1"
+  exit /b 0
+)
 set "APP=%HERE%app"
 set "REL=%HERE%release"
 set "NSIS=%APP%\src-tauri\target\release\bundle\nsis"
@@ -27,6 +32,7 @@ cd /d "%APP%"
 set "VER="
 for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "VER=%%v"
 if not defined VER goto fail
+set "REL=%HERE%release\%VER%"
 echo.
 echo   Building Fuwa Focus %VER%: the Windows installer, then the Android APK.
 echo   This takes a while (longest the first time). Leave this window open.
@@ -54,7 +60,7 @@ copy /y "%SETUP%" "%REL%\fuwa-focus-%VER%-setup.exe" >nul
 copy /y "%HERE%apk\fuwa-focus-latest.apk" "%REL%\fuwa-focus-%VER%.apk" >nul
 powershell -NoProfile -Command "Get-FileHash -Algorithm SHA256 -LiteralPath '%REL%\fuwa-focus-%VER%-setup.exe','%REL%\fuwa-focus-%VER%.apk' | ForEach-Object { $_.Hash.ToLower() + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content -Encoding ascii -LiteralPath '%REL%\SHA256SUMS.txt'"
 echo.
-echo   Done. In the release folder:
+echo   Done. In release\%VER%:
 echo     fuwa-focus-%VER%-setup.exe
 echo     fuwa-focus-%VER%.apk
 echo     SHA256SUMS.txt
@@ -71,7 +77,7 @@ exit /b 0
 
 :fail
 echo.
-echo   Something went wrong; see above. Nothing in release\ was changed.
+echo   Something went wrong; see above. Nothing in release\%VER% was changed.
 echo.
 if /i not "%~1"=="nopause" pause
 exit /b 1
