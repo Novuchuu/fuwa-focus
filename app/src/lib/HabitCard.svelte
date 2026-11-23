@@ -9,9 +9,12 @@
   import type { Habit } from './types';
   import { LOOKS } from './looks';
   import { nameOf } from './mine.svelte';
+  import { hold as holdable, type HoldOpts } from './hold.svelte';
+  import { hx } from './habitUi.svelte';
+  import { sameName, pairKey } from './habitMerge';
 
   /* builtin = the Misc card: same calendars, but no weekly goal, no rename and no delete. */
-  let { h, year, month, open, ontoggle, ondelete, onarchive, builtin = false }: { h: Habit; year: number; month: number; open: boolean; ontoggle: () => void; ondelete?: () => void; onarchive?: () => void; builtin?: boolean } = $props();
+  let { h, year, month, open, ontoggle, ondelete, onarchive, builtin = false, hold = { items: () => [] } }: { h: Habit; year: number; month: number; open: boolean; ontoggle: () => void; ondelete?: () => void; onarchive?: () => void; builtin?: boolean; hold?: HoldOpts } = $props();
 
   let editing = $state(false);
   let asking = $state(false);
@@ -61,21 +64,48 @@
     color = h.color;
     look = h.look ?? '';
   }
+  /* Renaming it to the name of another habit: offer to merge them instead. */
+  let twin = $state<Habit | null>(null);
   function submit(e: SubmitEvent) {
     e.preventDefault();
     const v = name.trim();
     if (!v) return;
+    const other = S.habits.find((x) => x.id !== h.id && sameName(x.name, v) && !sameName(h.name, v) && !S.apart[pairKey(x.id, h.id)]);
+    if (other && !twin) {
+      twin = other;
+      return;
+    }
+    keepEdit(v);
+  }
+  function keepEdit(v = name.trim()) {
+    if (twin) S.apart[pairKey(twin.id, h.id)] = Date.now();
+    twin = null;
     editHabit(h, v, +goal, mins ?? 0, color);
     h.look = look;
     editing = false;
     save();
   }
+  function mergeInstead() {
+    if (!twin) return;
+    hx.merge = { from: h.id, to: twin.id };
+    twin = null;
+    editing = false;
+  }
+  /* A hold menu's Edit opens this card's form. */
+  $effect(() => {
+    if (hx.edit && hx.edit === h.id) {
+      hx.edit = '';
+      editing = false;
+      startEdit();
+      requestAnimationFrame(() => document.getElementById('hc-' + h.id)?.scrollIntoView({ block: 'center' }));
+    }
+  });
   function scrollEnd(node: HTMLElement) {
     node.scrollLeft = node.scrollWidth;
   }
 </script>
 
-<div class="habit">
+<div class="habit" id="hc-{h.id}" use:holdable={hold}>
   <div class="top">
     {#if !builtin}
       <button class="tick" aria-pressed={!!h.days[td]} aria-label="Mark {h.name} done today" onclick={() => tap(td)}>✓</button>
@@ -134,7 +164,16 @@
       </label>
       {#if look}<small class="sub habitLookNote">When you focus on {name || h.name}, {nameOf(look)} keeps you company.</small>{/if}
       <button class="btn sm" type="submit">Save</button>
-      <button class="btn sm" type="button" onclick={() => (editing = false)}>Cancel</button>
+      <button class="btn sm" type="button" onclick={() => { editing = false; twin = null; }}>Cancel</button>
+      {#if twin}
+        <div class="undo ask twinAsk" role="status">
+          <span>You already have a habit called “{twin.name}”. Merge them instead?</span>
+          <button class="btn sm" type="button" onclick={mergeInstead}>Merge</button>
+          <button class="btn sm" type="button" onclick={() => keepEdit()}>Keep separate</button>
+        </div>
+      {:else if S.habits.length > 1}
+        <button class="lnk mergeLink" type="button" onclick={() => { editing = false; hx.merge = { from: h.id }; }}>Merge into another habit…</button>
+      {/if}
     </form>
   {/if}
 

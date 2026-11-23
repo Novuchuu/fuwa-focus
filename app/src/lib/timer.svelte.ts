@@ -432,8 +432,12 @@ export function setStyle(style: Style): void {
 }
 
 export function setPlain(mins: number): void {
-  S.plain = clampMin(mins, 180);
+  const m = clampMin(mins, 180);
+  if (m === S.plain) return;
+  S.plain = m;
   save();
+  /* Show the new length on the clock now, not at the next second's tick. */
+  step();
 }
 
 /** Whole minutes on the clock in the current focus session. */

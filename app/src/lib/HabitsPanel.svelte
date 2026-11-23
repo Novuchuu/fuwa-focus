@@ -12,6 +12,10 @@
   import { pose } from './mine.svelte';
   import AllHabits from './AllHabits.svelte';
   import type { Habit } from './types';
+  import HabitMergeSheet from './HabitMergeSheet.svelte';
+  import { hx } from './habitUi.svelte';
+  import { moveTo, type HoldItem, type HoldOpts } from './hold.svelte';
+  import { sameNamedPair, keeper, pairKey } from './habitMerge';
 
   /** ontimer: show the Timer screen (a habit was started from the All habits view). */
   let { ontimer }: { ontimer: () => void } = $props();
@@ -70,6 +74,40 @@
     archUndo = { id: h.id, name: h.name };
     save();
   }
+  /* What holding a habit offers (the same things as its Edit link and × button). */
+  function itemsFor(h: Habit): HoldItem[] {
+    return [
+      { icon: '✎', label: 'Edit', run: () => { editing = true; hx.edit = h.id; } },
+      { icon: '⇄', label: 'Merge into another habit…', run: () => (hx.merge = { from: h.id }) },
+      { icon: '▣', label: 'Archive', run: () => archive(h) },
+      { icon: '🗑', label: 'Delete', danger: true, run: () => del(h) }
+    ];
+  }
+  /* Holding and dragging a habit moves it in the list (and on the Notebook shelf, which follows this order). */
+  const holdFor = (h: Habit): HoldOpts => ({ label: h.name, items: () => itemsFor(h), drag: { group: 'habits', id: h.id, move: (id, to) => moveTo(S.habits, id, to), done: save } });
+  $effect(() => {
+    if (hx.editView) editing = true;
+  });
+
+  /* Two habits with the same name (often from syncing): ask once whether they're the same. */
+  const twin = $derived(sameNamedPair(S));
+  function mergeTwins() {
+    if (!twin) return;
+    const [keep, other] = keeper(twin[0], twin[1]);
+    hx.merge = { from: other.id, to: keep.id };
+  }
+  function keepApart() {
+    if (!twin) return;
+    S.apart[pairKey(twin[0].id, twin[1].id)] = Date.now();
+    save();
+  }
+  function undoMerge() {
+    if (!hx.merged) return;
+    restoreTrashed(S, hx.merged.trash);
+    hx.merged = null;
+    save();
+  }
+
   function restore() {
     if (!undo) return;
     restoreTrashed(S, undo.id);
@@ -78,13 +116,27 @@
   }
 </script>
 
+<HabitMergeSheet />
 <section class="panel" id="p-habits" aria-label="Habits">
   <div class="seg" role="group" aria-label="Habits screen">
     <button type="button" aria-pressed={!editing} onclick={() => (editing = false)}>All together</button>
     <button type="button" aria-pressed={editing} onclick={() => (editing = true)}>Edit habits</button>
   </div>
   {#if !editing}
-  <AllHabits {ontimer} />
+  <AllHabits {ontimer} holdFor={(id) => { const h = S.habits.find((x) => x.id === id); return h ? holdFor(h) : null; }}>
+    {#snippet before()}
+      {#if twin}
+        <div class="twins" role="status">
+          <b>Two habits called “{twin[0].name}”</b>
+          <span class="sub">Are they the same habit? Merging keeps all the days, minutes and notes of both.</span>
+          <div class="row"><button class="btn go" type="button" onclick={mergeTwins}>Merge them</button><button class="btn" type="button" onclick={keepApart}>Keep separate</button></div>
+        </div>
+      {/if}
+      {#if hx.merged}
+        <div class="undo" aria-live="polite"><span>{hx.merged.text}</span><button class="btn sm" type="button" onclick={undoMerge}>Undo</button></div>
+      {/if}
+    {/snippet}
+  </AllHabits>
   {:else}
   <div>
     <h2>Habits</h2>
@@ -116,7 +168,7 @@
 
   <div id="habits" data-view={S.view}>
     {#each S.habits.filter((x) => !x.arch) as h (h.id)}
-      <HabitCard {h} year={base.getFullYear()} month={base.getMonth()} open={!!open[h.id]} ontoggle={() => (open[h.id] = !open[h.id])} ondelete={() => del(h)} onarchive={() => archive(h)} />
+      <HabitCard {h} hold={holdFor(h)} year={base.getFullYear()} month={base.getMonth()} open={!!open[h.id]} ontoggle={() => (open[h.id] = !open[h.id])} ondelete={() => del(h)} onarchive={() => archive(h)} />
     {:else}
       <div class="empty">
         <img src={pose(S.look, 'reading')} alt="" width="140" height="140" />
@@ -129,7 +181,10 @@
   </div>
 
   <div class="undo" aria-live="polite">
-    {#if undo}
+    {#if hx.merged}
+      <span>{hx.merged.text}</span>
+      <button class="btn sm" type="button" onclick={undoMerge}>Undo</button>
+    {:else if undo}
       <span>Deleted "{undo.name}".</span>
       <button class="btn sm" type="button" onclick={restore}>Undo</button>
     {:else if archUndo}

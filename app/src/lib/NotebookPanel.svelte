@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
+  import { hold, moveTo, type HoldItem, type HoldOpts } from './hold.svelte';
   import { homeTaps } from './nav.svelte';
   import { slide } from 'svelte/transition';
   import { S, save } from './store.svelte';
@@ -28,6 +30,14 @@
    */
   type View = { kind: 'home' } | { kind: 'book'; b: string; focus: string } | { kind: 'answered' } | { kind: 'hidden' };
   let view = $state<View>({ kind: 'home' });
+  /* The phone's back gesture goes up a level: a notebook to the shelf (or to Hidden notebooks, if it's hidden there). */
+  backStep(
+    () => view.kind !== 'home',
+    () => {
+      const v = view;
+      goHome(v.kind === 'book' && S.habits.find((h) => h.id === v.b)?.hide ? { kind: 'hidden' } : { kind: 'home' });
+    }
+  );
   let writing = $state<{ b: string } | null>(null);
   /** The notebook a note from the home page goes in. */
   let draftB = $state('');
@@ -87,6 +97,14 @@
     save();
   }
   let exportOpen = $state(false);
+  /* What holding a notebook on the shelf offers (the same as the ⋯ inside it). Dragging moves it on the shelf. */
+  function bookHold(bk: { b: string; name: string; n: number; arch: boolean }): HoldOpts {
+    const items: HoldItem[] = [];
+    if (bk.b) items.push({ icon: '👁', label: 'Hide from the shelf', run: () => setHidden(bk.b, true) });
+    if (S.labs.merge && bk.n) items.push({ icon: '⇄', label: 'Move all notes to…', run: () => (merging = bk.b) });
+    if (bk.n) items.push({ icon: '⤓', label: `Export ${bk.name}`, run: () => { openBook(bk.b); exportOpen = true; requestAnimationFrame(() => document.getElementById('nbExport')?.scrollIntoView({ block: 'center' })); } });
+    return { label: bk.name, items: () => items, drag: bk.b && !bk.arch ? { group: 'books', id: bk.b, move: (id, to) => moveTo(S.habits, id, to), done: save } : undefined };
+  }
   /* Tapping Notebook at the top while already in it comes back here. */
   let taps = homeTaps.notebook;
   $effect(() => {
@@ -489,7 +507,7 @@
     {#if books.length}
       <div class="covers">
         {#each books as bk (bk.b || 'loose')}
-          <button type="button" class="cover" class:loose={!bk.b} class:arch={bk.arch} style={bk.b ? `--c:${bk.color}` : ''} onclick={() => openBook(bk.b)}>
+          <button type="button" class="cover" class:loose={!bk.b} class:arch={bk.arch} style={bk.b ? `--c:${bk.color}` : ''} onclick={() => openBook(bk.b)} use:hold={bookHold(bk)}>
             <span class="cName">{bk.name}{#if bk.arch}<small class="cArch">archived</small>{/if}</span>
             <span class="cCount">{bk.n === 0 ? 'No notes yet' : bk.n === 1 ? '1 note' : bk.n + ' notes'}</span>
           </button>

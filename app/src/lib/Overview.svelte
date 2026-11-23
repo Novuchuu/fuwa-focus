@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { hold, type HoldOpts } from './hold.svelte';
+  import type { Snippet } from 'svelte';
   import { S } from './store.svelte';
   import { clock } from './clock.svelte';
   import { face, nameOf } from './mine.svelte';
@@ -19,8 +21,12 @@
     onstart,
     onopen,
     onback,
-    open = $bindable(null)
-  }: { onstart: (id: string) => void; onopen: (t: Track) => void; onback: () => void; open?: string | null } = $props();
+    open = $bindable(null),
+    holdFor,
+    before: top
+  }: { onstart: (id: string) => void; onopen: (t: Track) => void; onback: () => void; open?: string | null; holdFor?: (id: string) => HoldOpts | null; before?: Snippet } = $props();
+  /* Rows without a hold menu (Misc) still take the action, with nothing to offer. */
+  const none: HoldOpts = { items: () => [] };
 
   /** Which week is picked on the open row's chart. */
   let picked = $state<number | null>(null);
@@ -112,10 +118,11 @@
   <span class="sub">today · this week ({shortDate(sunday)} – {shortDate(addDays(sunday, 6))})</span>
 </div>
 
+{@render top?.()}
 <div class="list">
   {#each rows as r (r.t.id || 'misc')}
     {@const isOpen = open === r.t.id}
-    <div class="item" class:open={isOpen} data-track={r.t.id || 'misc'}>
+    <div class="item" class:open={isOpen} data-track={r.t.id || 'misc'} use:hold={(r.t.id && holdFor?.(r.t.id)) || none}>
       <div class="top">
         <!-- The whole row toggles its chart: one real button stretched over it, with the row's words as its label. -->
         <button type="button" class="rowBtn" aria-expanded={isOpen} aria-label={label(r)} onclick={() => toggle(r.t.id)}></button>

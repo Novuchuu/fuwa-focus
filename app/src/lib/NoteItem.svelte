@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { hold, type HoldItem } from './hold.svelte';
+  import { copyText } from './native';
   import { S, save } from './store.svelte';
   import { NOTE_MAX, questionsOf, isAnswered, answer, reopen, type Q } from './notes';
   import { dayDate, timeOf, shortDate } from './fmt';
@@ -21,6 +23,17 @@
   let { n, showHabit = false, focus = false, ondelete, onmove }: { n: Note; showHabit?: boolean; focus?: boolean; ondelete: (n: Note) => void; onmove?: (n: Note, to: string) => void } = $props();
 
   let menu = $state(false);
+  /* What holding a note offers (the same as its ⋯, plus copying its words). */
+  function holdItems(): HoldItem[] {
+    const out: HoldItem[] = [
+      { icon: '✎', label: 'Edit', run: () => open('edit') },
+      { icon: '＋', label: 'Add to it', run: () => open('add') }
+    ];
+    if (onmove && S.labs.merge) out.push({ icon: '⇄', label: 'Move to…', run: () => { menu = false; mode = 'move'; } });
+    out.push({ icon: '⧉', label: 'Copy text', run: () => void copyText(n.t).catch(() => {}) });
+    out.push({ icon: '🗑', label: 'Delete', danger: true, run: () => { menu = false; mode = 'ask'; } });
+    return out;
+  }
   let mode = $state<'' | 'edit' | 'add' | 'ask' | 'move'>('');
   let text = $state('');
   let draftMedia = $state<NoteMedia[]>([]);
@@ -124,7 +137,7 @@
   {/if}
 {/snippet}
 
-<article class="nItem" class:focus bind:this={el} id="note-{n.id}">
+<article class="nItem" class:focus bind:this={el} id="note-{n.id}" use:hold={{ label: 'Note', items: holdItems }}>
   <div class="meta">
     {#if showHabit && habitName}<span class="hab"><i style="background:{color}"></i>{habitName}</span>{/if}
     {#if n.from}<span class="fromTag">from {n.from}</span>{/if}

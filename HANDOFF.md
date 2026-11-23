@@ -499,17 +499,11 @@ The installer script prints the compiler's message and stops. Likely causes:
 The installer is not code-signed, so Windows SmartScreen warns about an unknown publisher on other people's
 PCs. Removing that warning needs a paid code-signing certificate; it is not worth it before a public release.
 
-## Next up: merging habits (asked 22 November 2026)
+## Merging habits (built in 0.3.0)
 
-After a sync, the same habit can exist twice under different names (for example "Study" on the phone and
-"School" on the PC). The user needs a way to merge one habit into another:
-
-- Ticked days, minutes, sessions and notes from both habits end up on the one that is kept.
-- The other habit is removed everywhere, including on synced devices (so the merge has to sync as a change,
-  not just disappear locally and come back on the next sync).
-- Show it as mockups first and get approval before building. A likely flow, like the notebook merge:
-  habit ⋯ → "Merge into another habit…" → pick → confirm what combines → done, with Undo.
-- Check whether the sync format (`SYNC_FORMAT` in `p2p.rs`) has to go up.
+`habitMerge.ts` merges one habit into another and keeps a record in `moved` so every device finishes the merge
+on sync (`applyMoves`, run inside `sync.merge`). Undo and Recently deleted use `unmerge`. Sync format 3.
+Hold menus: `hold.svelte.ts` + `HoldMenu.svelte`. Back gesture: `back.svelte.ts`. Names: `names.ts`.
 
 ## Suggested order of work
 

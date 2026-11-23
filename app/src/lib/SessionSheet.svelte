@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { S, save } from './store.svelte';
   import { addSession, editSession } from './sessions';
   import { activeHabits } from './habits';
@@ -14,6 +15,8 @@
    * asks first and moves it to Recently deleted; the page offers Undo.
    */
   let { id = '', habit = '', onclose, ondelete }: { id?: string; habit?: string; onclose: (msg?: string) => void; ondelete?: (id: string) => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => onclose());
 
   const old = S.sessions.find((s) => s.id === id) ?? null;
   const td = clock.day;

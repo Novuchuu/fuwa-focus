@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   /*
    * Record a voice clip with the microphone. Any length; the clip's length is shown. The recording stays on this
    * device. The first time, the phone (or the PC) asks to use the microphone.
@@ -6,6 +7,8 @@
   import { onDestroy } from 'svelte';
 
   let { label, onuse, oncancel }: { label: string; onuse: (b: Blob, secs: number) => void; oncancel: () => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => oncancel());
 
   let phase = $state<'idle' | 'recording' | 'done'>('idle');
   let err = $state('');

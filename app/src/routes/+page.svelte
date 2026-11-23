@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from '$lib/back.svelte';
   import '../app.css';
   import { onMount } from 'svelte';
   import { S, storage, openStorage } from '$lib/store.svelte';
@@ -14,6 +15,7 @@
   import { takeWidgetAction, takePairLink } from '$lib/native';
   import SyncSheets from '$lib/SyncSheets.svelte';
   import WhatsNew from '$lib/WhatsNew.svelte';
+  import HoldMenu from '$lib/HoldMenu.svelte';
   import { NEWS_VERSION } from '$lib/whatsNew';
   import { startSyncHost, autoSyncNow, startAutoSync, sync, versionState } from '$lib/syncRun.svelte';
   import { homeTaps } from '$lib/nav.svelte';
@@ -26,6 +28,8 @@
   type Tab = 'timer' | 'habits' | 'notebook' | 'shop' | 'settings';
   const TABS: [Tab, string][] = [['timer', 'Timer'], ['habits', 'Habits'], ['notebook', 'Notebook'], ['shop', 'Garden'], ['settings', 'Settings']];
   let tab = $state<Tab>('timer');
+  /* The phone's back gesture: from any other tab back to the Timer; from the Timer it leaves the app. */
+  backStep(() => tab !== 'timer', () => (tab = 'timer'));
   /* On a wide window the timer and habits sit side by side, so the top bar offers Habits and Garden only. */
   let wide = $state(false);
   /* True when another window of the app is already running. Two clocks saving over each other would lose sessions, so this one stands down. */
@@ -236,6 +240,7 @@
         <SettingsPanel ongarden={() => { tab = 'shop'; setTimeout(() => document.getElementById('gThemes')?.scrollIntoView({ block: 'start' }), 60); }} />
       </div>
       <SyncSheets bind:link={pairLink} />
+      <HoldMenu />
       {#if ready && S.news !== NEWS_VERSION && !newsClosed && !pairLink}<WhatsNew onclose={() => (newsClosed = true)} />{/if}
     {/if}
   </div>

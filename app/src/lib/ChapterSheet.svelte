@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { save } from './store.svelte';
   import { startChapter, dated } from './chapters';
   import { clock } from './clock.svelte';
@@ -6,6 +7,8 @@
 
   /* Start a new chapter of a habit: a name, the day it starts, and (the first time) a name for the time before. */
   let { h, onclose }: { h: Habit; onclose: (msg?: string) => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => onclose());
 
   const first = $derived(!dated(h).length);
   const n = $derived(dated(h).length || 1);

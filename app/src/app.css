@@ -547,3 +547,14 @@ input.switch:disabled{opacity:.5;cursor:default}
 #p-timer .buddy img{width:44px;height:44px}
 #p-timer .controls{gap:8px}
 #p-timer .today{margin:0;font-size:.82rem}
+
+/* Things that can be held (hold.svelte.ts): no text selection or the browser's own long-press menu. */
+.holdable{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.holdable.dragging{position:relative;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.25);border-radius:14px;transition:none;cursor:grabbing}
+/* Merging habits (HabitMergeSheet.svelte): the link in a habit's Edit form, and the same-name question. */
+.mergeLink{flex:1 1 100%;text-align:left;margin-top:4px;color:var(--ink-soft)}
+.twinAsk{flex:1 1 100%}
+.twins{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;border:1px solid var(--rule);background:var(--accent-soft);margin:0 0 14px}
+.twins b{font-size:1rem}
+.twins .row{display:flex;gap:8px}
+.twins .row .btn{flex:1}

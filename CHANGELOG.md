@@ -5,12 +5,33 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-22
+
+Sync data format 3: a 0.3.0 device only syncs with 0.3.0 or newer. Update both (the phone can update from the PC).
+
+### Added
+- Merge habits: two habits that are really the same (say "Study" and "School") become one. Ticked days, minutes,
+  sessions and notes all move over, and you pick which name to keep. From a habit's Edit form, from holding it, or
+  from the question that appears when two habits have the same name. Undo, or restore it from Recently deleted.
+- Renaming a habit to the name of another one asks whether to merge them instead.
+- Hold anything: press and hold a habit, a notebook or a note for its menu (with a small buzz). Right-click on a PC.
+- Drag to reorder: hold a habit or notebook and move it. The Notebook shelf and the widget follow the order.
+- The phone's back gesture closes menus and sheets, goes back from a notebook or a Settings page, then to the Timer.
+- Sync warns when the two devices' clocks are more than 5 minutes apart.
+
 ### Changed
 - Onboarding: "For how long each time?" has Custom (type the minutes) in place of 40 min.
 - The Timer fits on a phone screen without scrolling: a smaller clock and Hana, and no label over the habit picker.
+- The clock follows the length slider while you drag it, instead of after you let go.
 
 ### Fixed
+- A session that runs past midnight is split between the two days instead of counting all on the second.
+- A merge made on one device can't be undone or double-counted by the other device using the old habit meanwhile.
 - The welcome screens no longer run under the phone's status bar.
+
+### Security
+- Every name in the app (habits, chapters, timers, themes, companions, sounds, your name, device names from sync)
+  is cleaned: one line, no invisible or right-to-left trick characters, and a length limit.
 
 ## [0.2.0] - 2026-11-22
 

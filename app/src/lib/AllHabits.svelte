@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { S, save } from './store.svelte';
   import { T, toggle } from './timer.svelte';
   import { pose } from './mine.svelte';
@@ -6,10 +7,14 @@
   import HabitPage from './HabitPage.svelte';
   import Insights from './Insights.svelte';
   import type { Track } from './together';
+  import type { Snippet } from 'svelte';
+  import type { HoldOpts } from './hold.svelte';
 
   /* All together: the overview, or one of the pages it opens (a habit's own page, or Looking back). */
-  let { ontimer }: { ontimer: () => void } = $props();
+  /* holdFor: what holding a habit's row offers; before: shown above the list (the same-name question, Undo). */
+  let { ontimer, holdFor, before }: { ontimer: () => void; holdFor?: (id: string) => HoldOpts | null; before?: Snippet } = $props();
   let page = $state<{ habit: Track } | { back: true } | null>(null);
+  backStep(() => page !== null, () => close());
   let open = $state<string | null>(null);
   let from: string | null = null;
   let top = $state<HTMLElement>();
@@ -58,7 +63,7 @@
     <p class="sub">No habits yet. Add one under "Edit habits".</p>
   </div>
 {:else}
-  <Overview onstart={start} onopen={openHabit} onback={openBack} bind:open />
+  <Overview onstart={start} onopen={openHabit} onback={openBack} bind:open {holdFor} {before} />
 {/if}
 
 <style>

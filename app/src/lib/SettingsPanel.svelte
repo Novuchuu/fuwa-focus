@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { S, save, flushSave } from './store.svelte';
   import { homeTaps } from './nav.svelte';
   import { inApp, onPhone, onDesktopApp, onWindowsApp, allowNotifications, setReminder, keepOnTop, openBackups, updateInfo, updateStart, pcAutostart, pcSetAutostart, pcCloseToTray, type UpdateInfo } from './native';
@@ -26,6 +27,8 @@
   /* Settings' Dark mode row links to the themes, which live in the Garden. */
   let { ongarden }: { ongarden?: () => void } = $props();
   let sub = $state<Sub>('');
+  /* The phone's back gesture goes from one of Settings' pages back to the list. */
+  backStep(() => sub !== '', () => (sub = ''));
   /* Tapping Settings at the top while on one of its pages comes back to the list. */
   let taps = homeTaps.settings;
   $effect(() => {

@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { onMount } from 'svelte';
   import { media as files, ensureMedia } from './mine.svelte';
   import type { NoteMedia } from './types';
 
   /* A note's photos and videos, full screen. Swipe (or the arrow keys) between them; ✕ or Escape closes. */
   let { items, start = 0, onclose }: { items: NoteMedia[]; start?: number; onclose: () => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => onclose());
   let strip = $state<HTMLDivElement>();
   let at = $state(0);
 

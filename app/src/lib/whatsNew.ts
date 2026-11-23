@@ -11,6 +11,15 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.3.0',
+    items: [
+      { icon: '🔗', title: 'Merge habits', text: 'Two habits that are really one, like Study and School? Merge them and keep every day, minute and note.' },
+      { icon: '👆', title: 'Hold for more', text: 'Press and hold a habit, notebook or note for its menu. Hold and drag to change the order.' },
+      { icon: '↩', title: 'Back works', text: "Your phone's back gesture closes menus and goes back a step." },
+      { icon: '🌙', title: 'Late nights count right', text: 'A session past midnight is split between both days.' }
+    ]
+  },
+  {
     v: '0.2.0',
     items: [
       { icon: '🔄', title: 'Sync knows its versions', text: "If one device is behind, it says which to update. Your phone can get the update from your PC over Wi-Fi." },

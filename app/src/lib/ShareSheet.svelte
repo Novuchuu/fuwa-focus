@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   /*
    * Share one of your companions or sounds as a single .fuwa file. On a phone: Send (the share menu) or
    * Save to files. In the desktop app: save to Downloads, then show it. In a browser: a download.
@@ -10,6 +11,8 @@
   import { packCompanion, packSound, sizeText, type Outgoing } from './share';
 
   let { kind, id, onclose }: { kind: 'companion' | 'sound'; id: string; onclose: () => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => onclose());
 
   const ways = fileWays();
   // svelte-ignore state_referenced_locally

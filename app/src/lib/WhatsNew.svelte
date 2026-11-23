@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { fade, scale } from 'svelte/transition';
   import { S, save } from './store.svelte';
   import { face } from './mine.svelte';
@@ -9,6 +10,8 @@
    * per device after an update (+page.svelte decides when); closing it in any way marks it seen.
    */
   let { onclose }: { onclose: () => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => onclose());
   const items = NEWS[0].items;
   let i = $state(0);
   const item = $derived(items[i]);

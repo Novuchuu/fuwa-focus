@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { onMount } from 'svelte';
   import NoteComposer from './NoteComposer.svelte';
   import type { NoteMedia } from './types';
@@ -16,6 +17,8 @@
     onsave,
     onshrink
   }: { text?: string; media?: NoteMedia[]; title?: string; meta?: string; canSave?: boolean; onsave: () => void; onshrink: () => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => onshrink());
 
   onMount(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onshrink();

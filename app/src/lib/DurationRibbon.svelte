@@ -14,7 +14,7 @@
   const LAST = TICKS.length - 1;
 
   let typing = $state(false);
-  /* The length while the thumb is being dragged; it is saved when the finger lets go. */
+  /* The length while the thumb is being dragged (the clock follows it as it moves). */
   let drag = $state<number | null>(null);
 
   const shown = $derived(drag ?? value);
@@ -57,7 +57,11 @@
       {disabled}
       aria-label="Session length in minutes"
       aria-valuetext="{shown} minutes"
-      oninput={(e) => (drag = +e.currentTarget.value)}
+      oninput={(e) => {
+        drag = +e.currentTarget.value;
+        /* The clock above follows the thumb while it moves. */
+        onpick(drag);
+      }}
       onchange={(e) => {
         onpick(+e.currentTarget.value);
         drag = null;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backStep } from './back.svelte';
   import { S, save } from './store.svelte';
   import { mergeNotebook, type MergeUndo } from './chapters';
   import { bookOf } from './notes';
@@ -11,6 +12,8 @@
    * option to archive the old habit. The page offers Undo afterwards.
    */
   let { from, onclose }: { from: string; onclose: (r?: { undo: MergeUndo; text: string; to: string }) => void } = $props();
+  /* The phone's back gesture closes it (back.svelte.ts). */
+  backStep(() => true, () => onclose());
 
   const fromHabit = $derived(S.habits.find((h) => h.id === from) ?? null);
   const fromName = $derived(fromHabit?.name ?? 'Loose notes');
