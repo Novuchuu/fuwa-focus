@@ -166,6 +166,10 @@ export interface AppState {
    */
   /** `up`: the session counts up (simple timer's Count up). */
   run: { mode: Mode; left: number; endAt: number | null; running: boolean; up?: boolean };
+  /** Habits merged into another one, by the merged habit's id (habitMerge.ts). Kept so a sync can finish the merge on every device. */
+  moved: Record<string, Moved>;
+  /** Pairs of same-named habits the person chose to keep separate ("idA|idB", sorted), with when. */
+  apart: Record<string, number>;
   /** Recently deleted: notes, habits and sessions wait here for TRASH_DAYS before they are gone (trash.ts). Oldest first. Never in backups. */
   trash: Trashed[];
   /** Light or dark: follow the device, or always one. `skin` is the light theme, `skinDark` the dark one (built-in ids or a MyTheme id). */
@@ -183,9 +187,25 @@ export interface AppState {
  * Something deleted, kept for a while so it can be restored. `at` is when it was deleted (ms).
  * A habit remembers where it stood in the list and whether the timer was linked to it.
  */
+/**
+ * One habit merged into another. `days`/`min` are what the habit held when it was merged (already added to `to`),
+ * so a later sync only adds what changed since. The rest is what Undo needs to put things back.
+ */
+export interface Moved {
+  to: string;
+  at: number;
+  days: Record<string, number>;
+  min: Record<string, number>;
+  /** Sessions and notes that moved over. */
+  sess: string[];
+  notes: { id: string; hn: string; from: string; c: string }[];
+  /** The kept habit's name before, when it took the merged habit's name ('' = unchanged). */
+  toName: string;
+}
+
 export type Trashed =
   | { id: string; at: number; kind: 'note'; note: Note }
-  | { id: string; at: number; kind: 'habit'; habit: Habit; i: number; link: boolean }
+  | { id: string; at: number; kind: 'habit'; habit: Habit; i: number; link: boolean; into?: string }
   | { id: string; at: number; kind: 'session'; session: Session };
 
 /**

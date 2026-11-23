@@ -12,6 +12,7 @@
  */
 import { S, sanitize, saveNow, onChange } from './store.svelte';
 import { syncedPart, withSynced, merge, sameNamed, combineHabits, type SyncData } from './sync';
+import { applyMoves } from './habitMerge';
 import { wanted, loadMine } from './mine.svelte';
 import type { AppState } from './types';
 import {
@@ -145,6 +146,8 @@ function apply(d: SyncData): void {
   const now = snapshot();
   const linked = now.habits.find((h) => h.id === now.link)?.name;
   Object.assign(S, sanitize(withSynced(now, d)), { run: now.run, onboarded: true });
+  /* The picked habit is this device's own: if it was merged away on the other device, follow it. */
+  applyMoves(S);
   /* A habit combined with the other device's may have taken that device's id: keep the timer on it. */
   if (linked && !S.habits.some((h) => h.id === S.link)) S.link = S.habits.find((h) => h.name === linked)?.id ?? '';
 }

@@ -25,6 +25,7 @@
 import type { AppState, Session } from './types';
 import { day } from './dates';
 import { DAILY_BONUS } from './together';
+import { applyMoves } from './habitMerge';
 
 /** Settings that stay on each device. Everything else in AppState syncs. */
 export const DEVICE_ONLY = [
@@ -325,10 +326,12 @@ export function merge(base: SyncData | null, mine: SyncData, theirs: SyncData, c
     theirs as unknown as Record<string, unknown>,
     []
   ) as unknown as SyncData;
+  /* Merges made on either side are finished here, so a habit used on the other device meanwhile folds in again. */
+  applyMoves(out);
   /* Something changed on one side while it was deleted on the other is back in use: it leaves Recently deleted. */
   const active = new Set([...out.habits.map((x) => x.id), ...out.notes.map((x) => x.id), ...out.sessions.map((x) => x.id)]);
   out.trash = out.trash.filter((x) =>
-    x.kind === 'habit' ? !active.has(x.habit.id) : x.kind === 'note' ? !active.has(x.note.id) : !active.has(x.session.id)
+    x.kind === 'habit' ? x.into !== undefined || !active.has(x.habit.id) : x.kind === 'note' ? !active.has(x.note.id) : !active.has(x.session.id)
   );
   return out;
 }

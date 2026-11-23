@@ -557,6 +557,8 @@ export interface SyncPeer {
   version: string;
   format: number;
   apk: boolean;
+  /** Its clock against this device's at the last sync, in seconds (0 when unknown). */
+  skew?: number;
 }
 /** What the PC shows while pairing: the QR code picture (SVG), the 6 digits and how long they work. */
 export interface PairOffer {

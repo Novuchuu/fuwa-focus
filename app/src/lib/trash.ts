@@ -9,13 +9,14 @@
  */
 import type { AppState, Trashed } from './types';
 import { removeSession, putBack } from './sessions';
+import { unmerge } from './habitMerge';
 
 export const TRASH_DAYS = 30;
 /** At most this many things are kept; past that, the oldest go first. */
 export const KEEP_TRASH = 500;
 const DAY = 86_400_000;
 
-type State = Pick<AppState, 'trash' | 'notes' | 'habits' | 'link' | 'sessions' | 'log' | 'misc'>;
+type State = Pick<AppState, 'trash' | 'notes' | 'habits' | 'link' | 'sessions' | 'log' | 'misc'> & { moved?: AppState['moved'] };
 
 const newTrashId = (now: number) => 'd' + now.toString(36) + Math.floor(Math.random() * 46656).toString(36);
 
@@ -67,6 +68,9 @@ export function restore(st: State, trashId: string): boolean {
     /* Its habit may be gone for good meanwhile: then it comes back as a Misc session. */
     const h = t.session.h && !st.habits.some((x) => x.id === t.session.h) ? '' : t.session.h;
     putBack(st, { ...t.session, h });
+  } else if (t.into) {
+    st.moved ??= {};
+    unmerge(st as State & Pick<AppState, 'moved'>, t);
   } else {
     if (st.habits.some((h) => h.id === t.habit.id)) return true;
     st.habits.splice(Math.min(t.i, st.habits.length), 0, t.habit);

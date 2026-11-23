@@ -193,6 +193,19 @@ function syncAmbient(): void {
 }
 
 /**
+ * A focus session of `mins` minutes that ended at `at`, as the parts on each day: one part, or two when it ran past
+ * midnight (the first ends a moment before midnight). Parts are whole minutes, at least 1 each.
+ */
+export function splitAtMidnight(at: number, mins: number): { at: number; m: number }[] {
+  const end = new Date(at);
+  const midnight = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
+  const start = at - mins * 60_000;
+  if (start >= midnight || mins < 2) return [{ at, m: mins }];
+  const before = Math.min(mins - 1, Math.max(1, Math.round((midnight - start) / 60_000)));
+  return [{ at: midnight - 1000, m: before }, { at, m: mins - before }];
+}
+
+/**
  * The stretch that was counting reached zero at time `at`. That may be right now, or a while ago if the
  * app was asleep, so everything is dated from `at` and not from the current time.
  */
@@ -216,19 +229,31 @@ function finish(at: number, mins = S.dur.focus): void {
   S.lastBonus = td;
   S.petals += mins + bonus;
   S.count++;
-  if (!S.log[td]) S.log[td] = { min: 0, n: 0 };
-  const lg = S.log[td];
-  lg.min += mins;
-  lg.n++;
   const h = S.habits.find((x) => x.id === S.link);
-  /* No habit picked: the session still lands on a calendar, under Misc. */
   /* Did this session meet the habit's goal for the week? The companion says so instead of the usual "done". */
   const weekBefore = h ? currentWeek(h).count : 0;
-  const ticked = h ? creditSession(h, td, mins) : false;
+  /*
+   * A session that ran past midnight is split there: the minutes before it count on the day it started, the rest
+   * on the new day, each part as a session of its own (so both days' charts, ticks and Misc are right).
+   */
+  const parts = splitAtMidnight(at, mins);
+  let ticked = false;
+  for (const p of parts) {
+    const k = day(new Date(p.at));
+    if (!S.log[k]) S.log[k] = { min: 0, n: 0 };
+    S.log[k].min += p.m;
+    S.log[k].n++;
+    /* No habit picked: the session still lands on a calendar, under Misc. */
+    if (h) {
+      const t = creditSession(h, k, p.m);
+      if (k === td) ticked = t;
+    }
+    else S.misc[k] = (S.misc[k] || 0) + 1;
+    /* Kept so the habit page can list each session with its time. */
+    if (p.m > 0) S.sessions.push({ id: newSessionId(p.at), h: h ? h.id : '', at: p.at, m: p.m, added: false });
+  }
+  if (parts.length > 1) S.sessions.sort((a, b) => a.at - b.at);
   const week = !!h && weekBefore < (h.goal || 7) && currentWeek(h).count >= (h.goal || 7);
-  if (!h) S.misc[td] = (S.misc[td] || 0) + 1;
-  /* Kept so the habit page can list each session with its time. */
-  if (mins > 0) S.sessions.push({ id: newSessionId(at), h: h ? h.id : '', at, m: mins, added: false });
   if (S.sessions.length > KEEP_SESSIONS) S.sessions = prune(S.sessions);
   const auto = S.style === 'pomodoro';
   if (auto) {

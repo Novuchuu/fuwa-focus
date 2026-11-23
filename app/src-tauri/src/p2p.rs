@@ -53,8 +53,8 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The shape of the synced data (src/lib/sync.ts). Bump it whenever that changes: devices only sync with the
 /// same format, because an older app would drop what it doesn't know about and the result is saved on both.
 /// Devices from before this existed send none, which means 1.
-/// 1: 0.1.0. 2: 0.2.0 (habits can hide their notebook: `hide`).
-pub const SYNC_FORMAT: u64 = 2;
+/// 1: 0.1.0. 2: 0.2.0 (habits can hide their notebook: `hide`). 3: 0.3.0 (merging habits: `moved`, `apart`).
+pub const SYNC_FORMAT: u64 = 3;
 /// The phone app sent over Wi-Fi by "Update from the PC" is never bigger than this.
 const MAX_UPDATE: u64 = 400 << 20;
 /// What `open` fails with when the formats differ: "VERSION <their version> <their format> <1 if they offer the update>".
@@ -152,6 +152,10 @@ pub struct Peer {
     /// Phone only: the PC has the phone app for its own version and can send it ("Update from the PC").
     #[serde(default)]
     pub apk: bool,
+    /// How far its clock was ahead of this one's at the last sync, in seconds (negative: behind). Days are local,
+    /// so a clock that is off can put sessions on the wrong day; the app warns past a few minutes.
+    #[serde(default)]
+    pub skew: i64,
 }
 
 fn peers_path(dir: &Path) -> PathBuf {
@@ -200,13 +204,35 @@ fn touch(dir: &Path, id: &str, host: Option<(String, u16)>) {
 }
 
 /// Note what version another device has (shown on the Sync page, and decides who should update).
-fn note_version(dir: &Path, id: &str, version: &str, format: u64, apk: bool) {
+/// A device name from the other side, as one short line of visible text: control characters, zero-width and
+/// right-to-left override characters removed (as names.ts does in the app), spaces collapsed, at most 40 characters.
+fn clean_name(v: Option<&str>, fallback: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}')
+    };
+    let s: String = v.unwrap_or("").chars().map(|c| if hidden(c) { ' ' } else { c }).collect();
+    let s: String = s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+    let s = s.trim().to_string();
+    if s.is_empty() { fallback.to_string() } else { s }
+}
+
+/// Their clock against ours, in seconds, from the `now` (ms) in their message; 0 when they didn't send one.
+fn their_skew(h: &Value) -> i64 {
+    match h.get("now").and_then(Value::as_u64) {
+        Some(t) if t > 0 => ((t as i128 - now_ms() as i128) / 1000).clamp(-10_000_000, 10_000_000) as i64,
+        _ => 0,
+    }
+}
+
+fn note_version(dir: &Path, id: &str, version: &str, format: u64, apk: bool, skew: i64) {
     let mut list = peers(dir);
     if let Some(p) = list.iter_mut().find(|p| p.id == id) {
-        if p.version != version || p.format != format || p.apk != apk {
+        if p.version != version || p.format != format || p.apk != apk || p.skew != skew {
             p.version = version.to_string();
             p.format = format;
             p.apk = apk;
+            p.skew = skew;
             let _ = save_peers(dir, &list);
         }
     }
@@ -654,7 +680,7 @@ fn serve(st: &HostState, ui: &dyn Host, keys: &Keys, mut s: TcpStream) -> Res<()
             };
             let mut c = handshake(s, keys, Some(&psk), false)?;
             let (h, _) = c.expect("hello")?;
-            let name: String = h.get("name").and_then(Value::as_str).unwrap_or("Phone").chars().take(60).collect();
+            let name = clean_name(h.get("name").and_then(Value::as_str), "Phone");
             let id = device_id(&c.remote);
             st.cancel_offer();
             if !ui.pair_request(&id, &name) {
@@ -690,18 +716,18 @@ fn serve(st: &HostState, ui: &dyn Host, keys: &Keys, mut s: TcpStream) -> Res<()
 fn host_sync(st: &HostState, ui: &dyn Host, c: &mut Chan, id: &str) -> Res<usize> {
     let (h, _) = c.expect("hello")?;
     let (version, format) = their_version(&h);
-    note_version(&st.dir, id, &version, format, false);
+    note_version(&st.dir, id, &version, format, false, their_skew(&h));
     let apk = ui.phone_app().is_some();
     if format != SYNC_FORMAT {
         // Different data formats: nothing is exchanged. Each side shows who needs to update.
-        c.send(&json!({"t": "version", "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk}), &[])?;
+        c.send(&json!({"t": "version", "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk, "now": now_ms()}), &[])?;
         return Err("different version".into());
     }
     let Some(data) = ui.begin(id) else {
         c.send(&json!({"t": "busy"}), &[])?;
         return Err("busy".into());
     };
-    c.send(&json!({"t": "data", "base": base_fp(&st.dir, id), "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk}), data.as_bytes())?;
+    c.send(&json!({"t": "data", "base": base_fp(&st.dir, id), "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk, "now": now_ms()}), data.as_bytes())?;
     let (h, merged) = c.recv()?;
     match h.get("t").and_then(Value::as_str) {
         Some("merged") => {}
@@ -792,7 +818,7 @@ pub fn pair(dir: &Path, keys: &Keys, t: &Target, my_name: &str) -> Res<Peer> {
     // The PC is asking its person "Pair with this phone?"; give them time.
     c.s.set_read_timeout(Some(Duration::from_secs(120))).map_err(err)?;
     let (h, _) = c.expect("paired")?;
-    let name: String = h.get("name").and_then(Value::as_str).unwrap_or("PC").chars().take(60).collect();
+    let name = clean_name(h.get("name").and_then(Value::as_str), "PC");
     let p = Peer { id: device_id(&c.remote), name, key: hex(&c.remote), host: t.host.clone(), port: t.port, ..Default::default() };
     remember(dir, p.clone())?;
     Ok(p)
@@ -875,14 +901,14 @@ fn reach(dir: &Path, keys: &Keys, peer_id: &str, mode: &[u8]) -> Res<(Peer, Chan
 
 pub fn open(dir: &Path, keys: &Keys, peer_id: &str) -> Res<(Session, Opened)> {
     let (peer, mut c, host) = reach(dir, keys, peer_id, b"SYNC")?;
-    c.send(&json!({"t": "hello", "v": APP_VERSION, "f": SYNC_FORMAT}), &[])?;
+    c.send(&json!({"t": "hello", "v": APP_VERSION, "f": SYNC_FORMAT, "now": now_ms()}), &[])?;
     // The PC saves first, which can take a moment.
     let (h, data) = c.recv()?;
     let t = h.get("t").and_then(Value::as_str);
     if t == Some("version") || t == Some("data") {
         let (version, format) = their_version(&h);
         let apk = h.get("apk").and_then(Value::as_bool).unwrap_or(false);
-        note_version(dir, &peer.id, &version, format, apk);
+        note_version(dir, &peer.id, &version, format, apk, their_skew(&h));
         if format != SYNC_FORMAT {
             if t == Some("data") {
                 let _ = c.send(&json!({"t": "cancel"}), &[]);
@@ -1128,6 +1154,11 @@ mod tests {
 
         // An old phone says nothing about its version: it counts as 0.1.0, format 1.
         assert_eq!(their_version(&json!({"t": "hello"})), ("0.1.0".to_string(), 1));
+        assert_eq!(clean_name(Some("  Lily\u{202E}'s\nPC\u{200B} "), "PC"), "Lily 's PC");
+        assert_eq!(clean_name(Some("\u{200B}\t"), "PC"), "PC");
+        assert_eq!(clean_name(Some(&"x".repeat(99)), "PC").len(), 40);
+        assert_eq!(their_skew(&json!({"now": now_ms() + 120_000})), 120);
+        assert_eq!(their_skew(&json!({})), 0);
         assert_eq!(their_version(&json!({"v": "1.0; rm -rf", "f": 3})), ("0.1.0".to_string(), 3));
         st.stop.store(true, Ordering::Relaxed);
     }

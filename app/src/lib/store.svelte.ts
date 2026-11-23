@@ -1,7 +1,9 @@
-import type { Answer, AppState, Chapter, Habit, Mode, MyCompanion, MyOutfit, MySound, MyTheme, Note, NoteMedia, SavedTimer, Session, Trashed } from './types';
+import type { Answer, AppState, Chapter, Habit, Mode, MyCompanion, MyOutfit, MySound, MyTheme, Moved, Note, NoteMedia, SavedTimer, Session, Trashed } from './types';
 import { isHex, isDark } from './themes';
 import { ICONS } from './icons';
 import { KEEP_TRASH, stillKept, trashedHabitIds } from './trash';
+import { KEEP_MOVED, KEEP_MOVED_DAYS } from './habitMerge';
+import { cleanName, tidy, NAME } from './names';
 import { prune, KEEP_SESSIONS, sundayOf, keyOf, addDays } from './together';
 import { KEEP_NOTES, NOTE_MAX, MEDIA_MAX, pickFor, fromOldQuestion, qKey } from './notes';
 import { activeHabits, currentWeek } from './habits';
@@ -54,6 +56,8 @@ function defaults(): AppState {
     apps: {},
     run: { mode: 'focus', left: 25 * 60, endAt: null, running: false },
     trash: [],
+    moved: {},
+    apart: {},
     dark: 'auto',
     skinDark: 'night',
     labs: { chapters: false, merge: false },
@@ -130,7 +134,7 @@ function myOutfits(v: unknown, seen: Set<string>): MyOutfit[] {
     const id = str(o.id, 30);
     if (!MINE_ID.test(id) || seen.has(id)) return [];
     seen.add(id);
-    return [{ id, name: str(o.name, 30).trim() || 'Outfit', pics: uniqueIn(o.pics, FACE_SLOTS) }];
+    return [{ id, name: cleanName(o.name, NAME.short, 'Outfit'), pics: uniqueIn(o.pics, FACE_SLOTS) }];
   });
 }
 
@@ -162,8 +166,8 @@ function myCompanions(v: unknown): MyCompanion[] {
     for (const p of VOICES) if (typeof rawSecs[p] === 'number') clipSecs[p] = num(rawSecs[p], 0, 36_000, 0);
     return [{
       id,
-      name: str(c.name, 30).trim() || 'My companion',
-      desc: str(c.desc, 80).trim(),
+      name: cleanName(c.name, NAME.short, 'My companion'),
+      desc: cleanName(c.desc, NAME.desc),
       sound: {
         kind: TIMBRES.find((k) => k === snd.kind) ?? 'pluck',
         base: num(snd.base, 110, 1760, 523.25),
@@ -192,7 +196,7 @@ function myThemes(v: unknown): MyTheme[] {
     if (!MINE_ID.test(id) || seen.has(id)) return [];
     if (!isHex(x.bg) || !isHex(x.card) || !isHex(x.accent) || !isHex(x.mark)) return [];
     seen.add(id);
-    const t = { id, name: str(x.name, 30).trim() || 'My theme', bg: x.bg.toLowerCase(), card: x.card.toLowerCase(), accent: x.accent.toLowerCase(), mark: x.mark.toLowerCase(), dark: false };
+    const t = { id, name: cleanName(x.name, NAME.short, 'My theme'), bg: x.bg.toLowerCase(), card: x.card.toLowerCase(), accent: x.accent.toLowerCase(), mark: x.mark.toLowerCase(), dark: false };
     /* Light or dark is worked out from the colours, never trusted from the file. */
     t.dark = isDark(t.card);
     return [t];
@@ -205,7 +209,7 @@ function mySounds(v: unknown): MySound[] {
     const id = str(x.id, 30);
     if (!MINE_ID.test(id) || seen.has(id)) return [];
     seen.add(id);
-    return [{ id, name: str(x.name, 40).trim() || 'My sound' }];
+    return [{ id, name: cleanName(x.name, NAME.sound, 'My sound') }];
   });
 }
 
@@ -222,17 +226,37 @@ function chapters(v: unknown): Chapter[] {
       const from = str(c.from, 10);
       if (!id || seen.has(id) || !DATE.test(from)) return [];
       seen.add(id);
-      return [{ id, name: str(c.name, 40).trim() || 'Chapter', from, merged: bool(c.merged, false) }];
+      return [{ id, name: cleanName(c.name, NAME.chapter, 'Chapter'), from, merged: bool(c.merged, false) }];
     })
     .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
 }
 
 /** One habit from saved data, every field checked. Habits saved before colours existed take the palette in order. */
+/** Merge records (habitMerge.ts): the newest KEEP_MOVED from the last KEEP_MOVED_DAYS. */
+function cleanMoved(v: unknown, now = Date.now()): Record<string, Moved> {
+  if (!isObj(v)) return {};
+  const out: [string, Moved][] = [];
+  for (const [k, r] of Object.entries(v)) {
+    if (!isObj(r) || k.length > 40) continue;
+    const at = ms(r.at);
+    const to = str(r.to, 40);
+    if (!at || !to || to === k || now - at > KEEP_MOVED_DAYS * 86_400_000) continue;
+    const notes = list(r.notes, 5000).filter(isObj).map((n) => ({ id: str(n.id, 40), hn: cleanName(n.hn, NAME.habit), from: cleanName(n.from, NAME.habit), c: str(n.c, 40) })).filter((n) => n.id);
+    out.push([k, { to, at, days: days(r.days), min: days(r.min, 1440), sess: list(r.sess, 20000).filter((x): x is string => typeof x === 'string' && x.length <= 40), notes, toName: str(r.toName, 40) }]);
+  }
+  return Object.fromEntries(out.sort((a, b) => b[1].at - a[1].at).slice(0, KEEP_MOVED));
+}
+
+function cleanApart(v: unknown): Record<string, number> {
+  if (!isObj(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(([k, x]) => k.length <= 81 && k.includes('|') && ms(x)).slice(0, 500).map(([k, x]) => [k, ms(x)]));
+}
+
 function cleanHabit(h: Record<string, unknown>, i: number): Habit {
   return {
     id: str(h.id, 40),
     color: isColor(h.color) ? str(h.color, 20) : HABIT_COLORS[i % HABIT_COLORS.length].id,
-    name: str(h.name, 40) || 'Habit',
+    name: cleanName(h.name, NAME.habit, 'Habit'),
     goal: int(h.goal, 1, 7, 7),
     mins: int(h.mins, 0, 600, 0),
     days: days(h.days),
@@ -269,14 +293,14 @@ function cleanNote(n: Record<string, unknown>, i: number, habits: Habit[], seenN
     at,
     d: dd,
     h: old ? (byName?.id ?? '') : str(n.h, 40),
-    hn: old ? (n.h === 'Misc' ? '' : str(n.h, 40)) : str(n.hn, 40),
+    hn: cleanName(old ? (n.h === 'Misc' ? '' : n.h) : n.hn, NAME.habit),
     t,
     qa,
     media: cleanNoteMedia(n.media),
     s: ms(n.s),
     m: int(n.m, 0, 1440, 0),
     adds: list(n.adds, 20).filter(isObj).map((x) => ({ t: str(x.t, NOTE_MAX).trim(), at: ms(x.at) })).filter((x) => x.t && x.at),
-    from: str(n.from, 40),
+    from: cleanName(n.from, NAME.habit),
     c: str(n.c, 40)
   };
 }
@@ -318,7 +342,8 @@ function cleanTrash(v: unknown, live: Habit[]): Trashed[] {
     } else if (t.kind === 'habit' && isObj(t.habit)) {
       const habit = cleanHabit(t.habit, i);
       if (!habit.id || live.some((h) => h.id === habit.id)) continue;
-      out.push({ id, at, kind: 'habit', habit, i: int(t.i, 0, 200, 0), link: bool(t.link, false) });
+      const into = str(t.into, 40);
+      out.push({ id, at, kind: 'habit', habit, i: int(t.i, 0, 200, 0), link: bool(t.link, false), ...(into ? { into } : {}) });
     } else if (t.kind === 'session' && isObj(t.session)) {
       const x = t.session;
       const sAt = ms(x.at);
@@ -369,7 +394,7 @@ export function sanitize(raw: unknown): AppState {
   const habits: Habit[] = uniqueIds(list(raw.habits, 200).filter(isObj).map(cleanHabit), 'h');
   const timers: SavedTimer[] = uniqueIds(list(raw.timers, 50).filter(isObj).map((t) => ({
     id: str(t.id, 40),
-    name: str(t.name, 24) || 'Timer',
+    name: cleanName(t.name, NAME.timer, 'Timer'),
     f: int(t.f, 1, 180, 25),
     s: int(t.s, 1, 60, 5),
     l: int(t.l, 1, 90, 15)
@@ -410,7 +435,10 @@ export function sanitize(raw: unknown): AppState {
   /* A companion or outfit that exists: one that ships with the app, or one made on this device. */
   const lookIds = new Set([...LOOKS.map((l) => l.id), ...mine.companions.flatMap((c) => [c.id, ...c.outfits.map((o) => o.id)])]);
   for (const h of habits) if (!lookIds.has(h.look)) h.look = '';
-  const link = str(raw.link, 40);
+  const moved = cleanMoved(raw.moved);
+  let link = str(raw.link, 40);
+  /* The picked habit may have been merged into another one (on another device): follow it there. */
+  for (let n = 0; n < 20 && link && moved[link] && !habits.some((h) => h.id === link); n++) link = moved[link].to;
   const timerId = str(raw.timerId, 40);
   const durOf = (m: Mode, max: number) => int(dur[m], 1, max, d.dur[m]);
   return {
@@ -428,7 +456,7 @@ export function sanitize(raw: unknown): AppState {
     notes,
     chime: bool(raw.chime, d.chime),
     sound: { chime: sound.chime === 'soft' ? 'soft' : 'bell', ambient: AMBIENTS.some((a) => a.id === ambient) || mine.sounds.some((x) => x.id === ambient) ? ambient : '', volume: int(sound.volume, 0, 100, 50), voice: bool(sound.voice, true), voiceVol: int(sound.voiceVol, 0, 100, 80), quiet: bool(sound.quiet, false) },
-    you: str(raw.you, 30).trim(),
+    you: cleanName(raw.you, NAME.short),
     mine,
     lastBonus: DATE.test(str(raw.lastBonus, 10)) ? str(raw.lastBonus, 10) : '',
     view: raw.view === 'grid' ? 'grid' : 'cal',
@@ -451,6 +479,8 @@ export function sanitize(raw: unknown): AppState {
     apps: appLog(raw.apps),
     run: { mode: runMode, left: int(run.left, 0, 180 * 60, durOf(runMode, 180) * 60), endAt, running: bool(run.running, false) && endAt !== null, up: bool(run.up, false) },
     trash,
+    moved,
+    apart: cleanApart(raw.apart),
     labs: { chapters: bool(labs.chapters, false), merge: bool(labs.merge, false) },
     lock: { on: bool(lock.on, true), chip: bool(lock.chip, true), private: bool(lock.private, false) },
     icon: ICONS.some((x) => x.id === raw.icon) ? (raw.icon as string) : ''
@@ -626,7 +656,25 @@ export function onChange(f: () => void): () => void {
   return () => changeHooks.splice(changeHooks.indexOf(f), 1);
 }
 
+/* Every name typed anywhere is cleaned before it's kept (names.ts). */
+function tidyNames(): void {
+  for (const h of S.habits) {
+    tidy(h, 'name', NAME.habit, 'Habit');
+    for (const c of h.ch) tidy(c, 'name', NAME.chapter, 'Chapter');
+  }
+  for (const t of S.timers) tidy(t, 'name', NAME.timer, 'Timer');
+  for (const c of S.mine.companions) {
+    tidy(c, 'name', NAME.short, 'My companion');
+    tidy(c, 'desc', NAME.desc, '');
+    for (const o of c.outfits) tidy(o, 'name', NAME.short, 'Outfit');
+  }
+  for (const x of S.mine.themes) tidy(x, 'name', NAME.short, 'My theme');
+  for (const x of S.mine.sounds) tidy(x, 'name', NAME.sound, 'My sound');
+  if (S.you !== cleanName(S.you, NAME.short)) S.you = cleanName(S.you, NAME.short);
+}
+
 export function save(): void {
+  tidyNames();
   for (const f of changeHooks) f();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, SAVE_WAIT);

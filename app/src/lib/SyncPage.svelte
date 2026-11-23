@@ -24,6 +24,12 @@
   const mb = (n: number) => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0);
   /* Phone: a PC with a newer version, newest first: it may offer the update. */
   const ahead = $derived(pc ? [] : sync.peers.filter((p) => versionState(p) === 'update-me' || versionState(p) === 'newer'));
+  /* Clocks more than this many seconds apart get a warning: days are local, so a wrong clock moves sessions to another day. */
+  const CLOCK_OFF = 300;
+  function clockGap(sec: number): string {
+    const m = Math.round(Math.abs(sec) / 60);
+    return m < 120 ? `${m} minutes` : m < 2880 ? `${Math.round(m / 60)} hours` : `${Math.round(m / 1440)} days`;
+  }
   function status(p: (typeof sync.peers)[number]): string {
     if (sync.busy === p.id) return 'Syncing…';
     const v = versionState(p);
@@ -167,6 +173,9 @@
     {:else}
       <p class="sub">{pc ? 'No phone yet.' : 'No PC yet.'}</p>
     {/if}
+    {#each sync.peers.filter((p) => Math.abs(p.skew ?? 0) >= CLOCK_OFF) as p (p.id)}
+      <p class="sub small clockOff" role="status">⏰ The clocks here and on {p.name} are {clockGap(p.skew ?? 0)} apart, so sessions could land on the wrong day. Set both to the right time (automatic time is easiest).</p>
+    {/each}
     {#if sync.peers.some((p) => versionState(p) === 'update-them')}<p class="sub small">Sync is paused until {pc ? 'the phone' : 'the PC'} updates. Open Fuwa Focus there to update it.</p>{/if}
     {#if msg}<p class="sub msg" aria-live="polite">{msg}</p>{/if}
     {#if pc}
