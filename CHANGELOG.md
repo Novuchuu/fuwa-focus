@@ -13,6 +13,8 @@ the newest release is at the top.
   the news reaches all your devices. Later waits for an even newer one.
 
 ### Changed
+- A new look for the Timer: a paper slip with the mode as a little stamp (集中) and a strip along the bottom
+  that fills as the session goes. The old look, a ticket among flowers, is in Settings → Timer look → Flowers.
 - Merging notebooks (and moving single notes) is no longer experimental: it's in for everyone.
 - Putting habits and notebooks in order: hold one until the menu opens, then keep holding and slide it where it
   goes. Or pick **Rearrange** in the menu: each gets a ≡ handle to drag (or arrow keys), and a Done bar.
@@ -32,6 +34,7 @@ the newest release is at the top.
 - Holding the same notebook a second time didn't open its menu.
 - The bottom of Settings always said "Fuwa Focus 0.1.0". It now shows the real version.
 - The warning about the two devices' clocks being apart (0.3.0) never showed.
+- In the Flowers look, 集中 could turn sideways and read backwards on short screens.
 
 ## [0.3.0] - 2026-11-22
 

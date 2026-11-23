@@ -1,7 +1,7 @@
 <script lang="ts">
   import { dev } from '$app/environment';
   import { S, save } from './store.svelte';
-  import { T, toggle, reset, skip, untilLongBreak, setFast, pickRhythm, pickTimer, addTimer, deleteTimer, saveRecall, total, shown, finishNow, startBreak, setPlain, startCountUp } from './timer.svelte';
+  import { T, toggle, reset, skip, untilLongBreak, setFast, pickRhythm, pickTimer, addTimer, deleteTimer, saveRecall, total, shown, countsUp, finishNow, startBreak, setPlain, startCountUp } from './timer.svelte';
   import { STYLES } from './styles';
   import { minutesOn } from './habits';
   import { clock as calendar } from './clock.svelte';
@@ -18,6 +18,8 @@
   const MODES = { focus: { k: '集中', l: 'Focus' }, short: { k: '休憩', l: 'Short break' }, long: { k: '休息', l: 'Long break' } };
 
   const clock = $derived(clockText(shown()));
+  /* How much of this stretch is done (0 to 1), for the paper slip's strip. Counting up has no end, so no strip. */
+  const doneShare = $derived(countsUp() ? 0 : Math.max(0, Math.min(1, 1 - T.left / Math.max(1, total()))));
   const pomodoro = $derived(S.style === 'pomodoro');
   const modeLabel = $derived(T.mode !== 'focus' && !pomodoro ? 'Break' : MODES[T.mode].l);
   /* Outside Pomodoro: a session is "under way" from the first counted second until it is finished or reset. */
@@ -102,6 +104,7 @@
 </script>
 
 <section class="panel" id="p-timer" aria-label="Timer">
+  {#if S.face === 'flowers'}
   <div class="stage">
     <Bouquet />
     <div class="ticket">
@@ -112,6 +115,19 @@
       <span class="dots">•••</span>
     </div>
   </div>
+  {:else}
+  <!-- The paper slip: the mode as a little stamp, the time, and a strip along the bottom that fills as it goes. -->
+  <div class="slipStage">
+    <div class="slip">
+      <span class="stamp" aria-hidden="true">{MODES[T.mode].k[0]}<br />{MODES[T.mode].k[1]}</span>
+      <span class="slipText">
+        <span class="slipTime" role="timer">{clock}</span>
+        <span class="modeLabel">{modeLabel}</span>
+      </span>
+      {#if !countsUp()}<span class="slipBar" aria-hidden="true"><i style="width:{doneShare * 100}%"></i></span>{/if}
+    </div>
+  </div>
+  {/if}
   {#if pomodoro}
     <div class="round" role="img" aria-label={roundText}>
       <div class="roundDots" aria-hidden="true">

@@ -13,6 +13,7 @@ export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
     v: '0.3.1',
     items: [
+      { icon: '🏷', title: 'A fresh Timer', text: 'A paper slip with a little 集中 stamp, and a strip that fills as you go. Miss the flowers? Settings → Timer look.' },
       { icon: '↕', title: 'Move things around', text: 'Hold a habit or notebook until its menu pops up, then slide it where you want it. Or tap Rearrange.' },
       { icon: '👆', title: 'Holding works on phones', text: 'A hold opens the menu now, even with a wobbly thumb.' },
       { icon: '📱', title: 'The right device', text: 'The update banner names the device that needs updating, and the phone can update straight from the PC.' },

@@ -61,6 +61,7 @@ function defaults(): AppState {
     moved: {},
     apart: {},
     dark: 'auto',
+    face: 'slip',
     skinDark: 'night',
     labs: { chapters: false },
     lock: { on: true, chip: true, private: false },
@@ -485,6 +486,7 @@ export function sanitize(raw: unknown): AppState {
     trash,
     moved,
     apart: cleanApart(raw.apart),
+    face: raw.face === 'flowers' ? 'flowers' : 'slip',
     labs: { chapters: bool(labs.chapters, false) },
     lock: { on: bool(lock.on, true), chip: bool(lock.chip, true), private: bool(lock.private, false) },
     icon: ICONS.some((x) => x.id === raw.icon) ? (raw.icon as string) : ''

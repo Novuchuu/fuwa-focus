@@ -103,7 +103,7 @@ h2{font-family:var(--display);font-weight:500;font-size:1.15rem;margin:0;letter-
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .ticket{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42%;height:80%;background:var(--card-solid);border:1px solid var(--line);outline:1px solid var(--line);outline-offset:4px;border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 4px;text-align:center}
 .dots{letter-spacing:.35em;color:var(--ink);font-size:.8rem;line-height:1}
-.kanji{writing-mode:vertical-rl;font-family:var(--display);font-size:clamp(1.5rem,7vw,2.3rem);letter-spacing:.25em;line-height:1;position:relative;padding-block:4px}
+.kanji{writing-mode:vertical-rl;white-space:nowrap;font-family:var(--display);font-size:clamp(1.5rem,7vw,2.3rem);letter-spacing:.25em;line-height:1;position:relative;padding-block:4px}
 .kanji::after{content:"";position:absolute;left:-30%;right:-30%;top:52%;height:1px;background:var(--mark);transform:rotate(-8deg)}
 .time{font-family:var(--display);font-size:clamp(1.7rem,8.5vw,2.6rem);font-variant-numeric:tabular-nums;line-height:1;letter-spacing:.02em}
 .modeLabel{font-size:.72rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft)}
@@ -567,3 +567,13 @@ body.arrangingOn .app{padding-bottom:96px}
 .newer .nb{flex:1;display:grid;gap:8px;min-width:0}
 .newer .nb b{overflow-wrap:anywhere}
 .newer .nbBtns{display:flex;gap:8px;flex-wrap:wrap}
+/* The Timer as a paper slip (Settings → Timer look; "Flowers" is the first look, .stage). */
+.slipStage{display:flex;justify-content:center;padding:clamp(8px,3dvh,28px) 0 clamp(4px,1.5dvh,14px)}
+.slip{position:relative;display:flex;align-items:center;gap:clamp(14px,4vw,22px);padding:clamp(18px,3dvh,26px) clamp(22px,6vw,32px) clamp(22px,3.4dvh,30px);border:1.5px solid var(--rule);border-radius:20px;background:var(--card-solid);box-shadow:0 6px 20px #0000000f;overflow:hidden}
+.slip .stamp{flex:none;width:clamp(48px,13vw,60px);aspect-ratio:1;border-radius:50%;border:2.5px solid var(--mark);color:var(--mark);display:grid;place-items:center;font-family:var(--display);font-size:clamp(.95rem,4vw,1.15rem);line-height:1.05;text-align:center;transform:rotate(-8deg)}
+.slipText{display:grid;gap:6px}
+.slipTime{font-family:var(--display);font-size:clamp(2.6rem,13vw,3.8rem);font-variant-numeric:tabular-nums;line-height:1;letter-spacing:.01em}
+.slip .modeLabel{font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;color:var(--ink-soft)}
+.slipBar{position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--accent-soft)}
+.slipBar i{display:block;height:100%;background:var(--accent);transition:width .9s linear}
+@media (prefers-reduced-motion:reduce){.slipBar i{transition:none}}

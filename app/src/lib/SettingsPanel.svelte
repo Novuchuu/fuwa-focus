@@ -134,6 +134,14 @@
   </div>
 
   <div class="set">
+    <span class="lab" id="faceSet">Timer look</span>
+    <div class="seg" role="group" aria-labelledby="faceSet">
+      <button type="button" aria-pressed={S.face === 'slip'} onclick={() => { S.face = 'slip'; save(); }}>Paper slip</button>
+      <button type="button" aria-pressed={S.face === 'flowers'} onclick={() => { S.face = 'flowers'; save(); }}>Flowers</button>
+    </div>
+  </div>
+
+  <div class="set">
     <h3>How you focus</h3>
     <label class="f" for="style">Timer style
       <select id="style" value={S.style} disabled={midSession} onchange={(e) => setStyle(e.currentTarget.value as Style)}>

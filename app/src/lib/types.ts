@@ -177,6 +177,8 @@ export interface AppState {
   trash: Trashed[];
   /** Light or dark: follow the device, or always one. `skin` is the light theme, `skinDark` the dark one (built-in ids or a MyTheme id). */
   dark: 'auto' | 'light' | 'dark';
+  /** The Timer's look: the paper slip with its stamp (since 0.3.1), or the first one, a ticket among flowers. */
+  face: 'slip' | 'flowers';
   skinDark: string;
   /** Experimental features that are switched on. (Merging notebooks and habits left the lab in 0.3.1.) */
   labs: { chapters: boolean };
