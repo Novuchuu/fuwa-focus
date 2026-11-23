@@ -23,6 +23,7 @@ the newest release is at the top.
 - The top row of squares in the Grid view was cut off a little.
 - Dragging a habit or notebook around a lot could leave it stuck out of place. Dragging past the edge of the
   window, letting go outside it, or pressing Esc now cancels the move and puts everything back.
+- Holding the same notebook a second time didn't open its menu.
 
 ## [0.3.0] - 2026-11-22
 

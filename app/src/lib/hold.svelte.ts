@@ -76,7 +76,8 @@ export function stopArranging(): void {
 }
 
 function openMenu(node: HTMLElement, o: HoldOpts) {
-  const items = o.items();
+  /* A copy: adding Rearrange must not change the list the thing gave us (it may hand back the same one each time). */
+  const items = [...o.items()];
   const d = o.drag;
   if (d) {
     /* "Rearrange" goes before anything that deletes. */
