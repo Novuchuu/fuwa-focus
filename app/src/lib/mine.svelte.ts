@@ -18,7 +18,7 @@
 import { S, save, MINE_ID, storage, lowOnRoom } from './store.svelte';
 import { canKeepFiles, listStoredFiles, readStoredFile, removeStoredFile, writeStoredFile } from './native';
 import { FACES, POSES, LOOKS, companionOf, faceSrc, poseSrc, fullScriptOf, soundOf, isBuiltIn } from './looks';
-import { ALL_MOMENTS, fill, type AnyMoment, type FullScript } from './lines';
+import { ALL_MOMENTS, MAX_LINES, fill, type AnyMoment, type FullScript } from './lines';
 import { playClip, playPhrase, type Phrase, type Timbre } from './audio';
 import type { MyCompanion, MyOutfit, Note, NoteMedia } from './types';
 
@@ -412,19 +412,19 @@ export const MOMENT_PHRASE: Partial<Record<AnyMoment, Phrase>> = { focus: 'start
 /** Which picture a companion shows at a moment. */
 export const slotFor = (look: string, m: AnyMoment): Slot => (myCompanion(look)?.moments[m]?.pic as Slot | undefined) ?? DEFAULT_PIC[m];
 
-/** What a companion says: their own lines where they have them, Hana's elsewhere. Always three per moment. */
+/** What a companion says: their own lines where they have them, Hana's elsewhere. At least one per moment. */
 export function linesOf(look: string): FullScript {
   const c = myCompanion(look);
   if (!c) return fullScriptOf(look);
   return expand(c.lines);
 }
-/** A companion's own lines for each moment made up to three, with Hana's words where there are none. */
+/** A companion's own lines for each moment (as many as they have), with Hana's words where there are none. */
 export function expand(lines: MyCompanion['lines']): FullScript {
   const hana = fullScriptOf('default');
   const out = {} as FullScript;
   for (const m of ALL_MOMENTS) {
     const own = (lines[m] ?? []).filter((l) => l.trim());
-    out[m] = own.length ? [own[0], own[1 % own.length], own[2 % own.length]] : hana[m];
+    out[m] = own.length ? own : [...hana[m]];
   }
   return out;
 }
@@ -513,7 +513,7 @@ export async function saveCompanion(draft: Draft, files: Changes): Promise<strin
   }
   const lines: MyCompanion['lines'] = {};
   for (const m of ALL_MOMENTS) {
-    const said = (draft.lines[m] ?? []).map((l) => l.trim().slice(0, 80)).filter(Boolean).slice(0, 3);
+    const said = (draft.lines[m] ?? []).map((l) => l.trim().slice(0, 80)).filter(Boolean).slice(0, MAX_LINES);
     if (said.length) lines[m] = said;
   }
   const clipSecs: MyCompanion['clipSecs'] = {};

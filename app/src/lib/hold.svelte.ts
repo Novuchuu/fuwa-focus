@@ -1,4 +1,9 @@
 /*
+ * Experimental (Settings → Experimental → "Hold for a menu"); with it off, nothing here does anything and the
+ * page behaves as before. Notes (`text: true`) keep their words selectable: on a computer a mouse hold selects
+ * text, and right-click on selected words gives the usual menu; on a phone with "Select words in notes" on, a
+ * press selects words instead of opening the menu.
+ *
  * Holding things. Press and hold a habit, a notebook or a note: it lifts, the phone gives a small buzz, and a menu
  * of what you can do with it opens next to it (HoldMenu.svelte). On a computer, right-click opens the same menu.
  *
@@ -13,6 +18,7 @@
  */
 import { selectionFeedback } from '@tauri-apps/plugin-haptics';
 import { inApp, onPhone } from './native';
+import { S } from './store.svelte';
 
 export interface HoldItem {
   icon: string;
@@ -38,6 +44,8 @@ export interface HoldOpts {
   /** Name shown to screen readers for the menu. */
   label?: string;
   drag?: DragSpec;
+  /** It holds words someone may want to select (a note). */
+  text?: boolean;
 }
 
 /**
@@ -116,16 +124,19 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let fired = false;
   let sx = 0, sy = 0, lastX = 0, lastY = 0;
-  node.classList.add('holdable');
 
   const clear = () => {
     if (timer) clearTimeout(timer);
     timer = null;
   };
   const arranging = () => !!o.drag && held.arranging === o.drag.group;
+  const enabled = () => S.labs.hold;
+  /* Words that should stay selectable here: always with a mouse, and on a phone when that's switched on. */
+  const selectable = (mouse: boolean) => !!o.text && (mouse || !onPhone() || S.labs.select);
 
   function down(e: PointerEvent) {
-    if (!e.isPrimary || e.button !== 0 || held.arranging) return;
+    if (!enabled() || !e.isPrimary || e.button !== 0 || held.arranging) return;
+    if (selectable(e.pointerType === 'mouse')) return;
     fired = false;
     sx = lastX = e.clientX;
     sy = lastY = e.clientY;
@@ -145,6 +156,33 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       openMenu(node, o);
     }, HOLD_MS);
   }
+  /*
+   * The same hold from touch events, in case a phone's web view doesn't send pointer events for a held finger.
+   * Only starts when the pointer events haven't already.
+   */
+  function tStart(e: TouchEvent) {
+    if (!enabled() || held.arranging || timer || fired || e.touches.length !== 1 || selectable(false)) return;
+    const t = e.touches[0];
+    sx = lastX = t.clientX;
+    sy = lastY = t.clientY;
+    timer = setTimeout(() => {
+      timer = null;
+      fired = true;
+      tick();
+      openMenu(node, o);
+    }, HOLD_MS);
+  }
+  function tMove(e: TouchEvent) {
+    const t = e.touches[0];
+    if (t && !fired && timer && Math.hypot(t.clientX - sx, t.clientY - sy) > SLOP) clear();
+  }
+  function tEnd() {
+    if (dragging) return;
+    clear();
+    if (fired) swallowClick();
+    fired = false;
+  }
+
   function move(e: PointerEvent) {
     if (!e.isPrimary) return;
     lastX = e.clientX;
@@ -174,6 +212,11 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   }
   /* Right-click on a computer; on a phone the browser's own long-press menu is kept away. */
   function context(e: MouseEvent) {
+    if (!enabled()) return;
+    /* Right-click on selected words: the usual menu (Copy...). */
+    const sel = getSelection();
+    if (o.text && sel && !sel.isCollapsed && sel.anchorNode && node.contains(sel.anchorNode)) return;
+    if (o.text && onPhone() && S.labs.select) return;
     e.preventDefault();
     if (fired || held.arranging) return;
     clear();
@@ -357,6 +400,8 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   const stopWatch = $effect.root(() => {
     $effect(() => {
       showHandle(arranging());
+      /* No text selection or browser long-press menu on held things, only while holding is switched on. */
+      node.classList.toggle('holdable', enabled() && !o.text);
     });
   });
 
@@ -365,6 +410,10 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   node.addEventListener('pointerup', up);
   node.addEventListener('pointercancel', cancel);
   node.addEventListener('touchmove', touchMove, { passive: false });
+  node.addEventListener('touchstart', tStart, { passive: true });
+  node.addEventListener('touchmove', tMove, { passive: true });
+  node.addEventListener('touchend', tEnd);
+  node.addEventListener('touchcancel', tEnd);
   node.addEventListener('contextmenu', context);
   node.addEventListener('click', blockTap, true);
   return {
@@ -383,6 +432,10 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       node.removeEventListener('pointerup', up);
       node.removeEventListener('pointercancel', cancel);
       node.removeEventListener('touchmove', touchMove);
+      node.removeEventListener('touchstart', tStart);
+      node.removeEventListener('touchmove', tMove);
+      node.removeEventListener('touchend', tEnd);
+      node.removeEventListener('touchcancel', tEnd);
       node.removeEventListener('contextmenu', context);
       node.removeEventListener('click', blockTap, true);
       if (dragging) settle();

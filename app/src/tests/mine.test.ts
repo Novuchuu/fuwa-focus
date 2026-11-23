@@ -16,11 +16,11 @@ const kiri = {
 };
 
 describe('companions made in the app', () => {
-  it('say their own lines, three per moment, and Hana\'s where they have none', () => {
+  it('say their own lines, as many as they have, and Hana\'s where they have none', () => {
     Object.assign(S, sanitize({ mine: { companions: [kiri], sounds: [] }, look: 'u-kiri01' }));
     const said = linesOf('u-kiri01');
-    expect(said.ready).toEqual(['Hi!', 'Hi!', 'Hi!']);
-    expect(said.focus).toEqual(['One', 'Two', 'One']);
+    expect(said.ready).toEqual(['Hi!']);
+    expect(said.focus).toEqual(['One', 'Two']);
     expect(said.break).toEqual(scriptOf('default').break);
     expect(timbreOf('u-kiri01').kind).toBe('flute');
   });
@@ -87,7 +87,7 @@ describe('who keeps you company', () => {
     expect(myCompanion('u-glass1')?.id).toBe('u-kiri01');
     expect(face('u-glass1', 'joy')).toBe('blob:glasses');
     expect(pose('u-glass1', 'cheer')).toBe('blob:kiri-cheer');
-    expect(linesOf('u-glass1').ready).toEqual(['Hi!', 'Hi!', 'Hi!']);
+    expect(linesOf('u-glass1').ready).toEqual(['Hi!']);
   });
 
   it('shows the picture chosen for a moment in Advanced, else the usual one', () => {

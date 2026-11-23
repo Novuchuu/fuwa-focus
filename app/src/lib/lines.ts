@@ -29,7 +29,11 @@ export const EXTRA_MOMENTS = ['firstToday', 'lateNight', 'longBreak', 'weekGoal'
 export type ExtraMoment = (typeof EXTRA_MOMENTS)[number];
 export const ALL_MOMENTS = [...MOMENTS, ...EXTRA_MOMENTS] as const;
 export type AnyMoment = Moment | ExtraMoment;
-export type FullScript = Record<AnyMoment, [string, string, string]>;
+/** What a companion says at each moment: Hana and the built-in companions have three phrases; your own can have
+ * more (up to MAX_LINES), and the moment steps through them. */
+export type FullScript = Record<AnyMoment, string[]>;
+/** The most lines your own companion can have for one moment. */
+export const MAX_LINES = 12;
 
 export const EXTRA_LINES: Record<ExtraMoment, [string, string, string]> = {
   firstToday: ['First one of the day. Gently does it.', 'A fresh day. Shall we start small?', "Good to see you today. I'm ready."],

@@ -32,12 +32,16 @@
   let pick = $state(0);
   $effect(() => {
     const m = line;
-    const next = orderOf(look) === 'random' ? Math.floor(Math.random() * 3) : ((turns[m] ?? -1) + 1) % 3;
+    const n = Math.max(1, linesOf(look)[m].length);
+    const next = orderOf(look) === 'random' ? Math.floor(Math.random() * n) : ((turns[m] ?? -1) + 1) % n;
     turns[m] = next;
     pick = next;
   });
   const minutes = $derived(T.mood === 'done' ? T.done.mins : Math.round(total() / 60));
-  const text = $derived(fillNow(linesOf(look)[line][pick], minutes));
+  const text = $derived.by(() => {
+    const all = linesOf(look)[line];
+    return fillNow(all[pick % all.length] ?? '', minutes);
+  });
   const shown = $derived(slotFor(look, line));
 
   /*

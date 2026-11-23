@@ -7,7 +7,9 @@
    * once they feel right. Switching one off only hides it: nothing made with it is deleted.
    */
   const LABS = [
-    { key: 'chapters', name: 'Chapters', about: 'Split a habit into chapters, like Book 1 and Book 2. Shows on the habit page and as tabs in its notebook.' }
+    { key: 'chapters', name: 'Chapters', about: 'Split a habit into chapters, like Book 1 and Book 2. Shows on the habit page and as tabs in its notebook.' },
+    { key: 'hold', name: 'Hold for a menu', about: 'Press and hold a habit, notebook or note for its menu (right-click on a computer). Keep holding and slide to move it.' },
+    { key: 'select', name: 'Select words in notes on the phone', about: 'Press on the words of a note to select and copy part of it. (On a computer this always works.)' }
   ] as const;
   const SOON = [
     { name: 'Habit groups', about: 'Put habits together, like "Study", and see the group\'s week at a glance.' },

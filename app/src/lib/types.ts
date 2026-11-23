@@ -181,7 +181,7 @@ export interface AppState {
   face: 'slip' | 'flowers';
   skinDark: string;
   /** Experimental features that are switched on. (Merging notebooks and habits left the lab in 0.4.0.) */
-  labs: { chapters: boolean };
+  labs: { chapters: boolean; hold: boolean; select: boolean };
   /** Android: show the running timer on the lock screen, as a status-bar chip (Android 16), and whether to hide the habit's name there. */
   lock: { on: boolean; chip: boolean; private: boolean };
   /** Android: the app icon picked (icons.ts id), '' = the usual one. */
@@ -243,7 +243,7 @@ export interface MyCompanion {
   name: string;
   desc: string;
   sound: Timbre;
-  /** Up to three phrases per moment (see lines.ts). A moment left out uses Hana's. */
+  /** Up to MAX_LINES phrases per moment (see lines.ts). A moment left out uses Hana's. */
   lines: Partial<Record<string, string[]>>;
   pics: string[];
   voice: string[];

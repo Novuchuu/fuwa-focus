@@ -378,6 +378,8 @@ input.minsIn{width:8.6em;flex:0 0 auto}
 .lineRow{display:flex;align-items:center;gap:8px}
 .lineRow input{flex:1;min-width:0;height:42px;box-sizing:border-box}
 .lineRow input.tooLong{border-color:var(--mark);border-width:1.5px}
+.lineX{flex:none;width:36px;height:36px;border:1px solid var(--rule);border-radius:50%;background:none;color:var(--ink-soft);font-size:1.1rem;line-height:1}
+.addLine{align-self:flex-start;margin-top:2px}
 .count{flex:none;width:46px;text-align:right;font-size:.75rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
 .count.over,.overNote{color:var(--mark);font-weight:700}
 .overNote{font-size:.78rem}
@@ -572,8 +574,11 @@ body.arrangingOn .app{padding-bottom:96px}
 .slip{position:relative;display:flex;align-items:center;gap:clamp(14px,4vw,22px);padding:clamp(18px,3dvh,26px) clamp(22px,6vw,32px) clamp(22px,3.4dvh,30px);border:1.5px solid var(--rule);border-radius:20px;background:var(--card-solid);box-shadow:0 6px 20px #0000000f;overflow:hidden}
 .slip .stamp{flex:none;width:clamp(48px,13vw,60px);aspect-ratio:1;border-radius:50%;border:2.5px solid var(--mark);color:var(--mark);display:grid;place-items:center;font-family:var(--display);font-size:clamp(.95rem,4vw,1.15rem);line-height:1.05;text-align:center;transform:rotate(-8deg)}
 .slipText{display:grid;gap:6px}
-.slipTime{font-family:var(--display);font-size:clamp(2.6rem,13vw,3.8rem);font-variant-numeric:tabular-nums;line-height:1;letter-spacing:.01em}
+/* Wide enough for 999:59 whatever is showing, so the slip never changes size as the time does. */
+.slipTime{font-family:var(--display);font-size:clamp(2.6rem,13vw,3.8rem);font-variant-numeric:tabular-nums;line-height:1;letter-spacing:.01em;min-width:5.4ch;text-align:center}
 .slip .modeLabel{font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;color:var(--ink-soft)}
 .slipBar{position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--accent-soft)}
 .slipBar i{display:block;height:100%;background:var(--accent);transition:width .9s linear}
 @media (prefers-reduced-motion:reduce){.slipBar i{transition:none}}
+/* Notes on a phone: words aren't selectable unless Experimental → Select words in notes is on. */
+.nItem.noSelect{-webkit-user-select:none;user-select:none}

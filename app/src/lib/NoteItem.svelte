@@ -1,6 +1,6 @@
 <script lang="ts">
   import { hold, type HoldItem } from './hold.svelte';
-  import { copyText } from './native';
+  import { copyText, onPhone } from './native';
   import { S, save } from './store.svelte';
   import { NOTE_MAX, questionsOf, isAnswered, answer, reopen, type Q } from './notes';
   import { dayDate, timeOf, shortDate } from './fmt';
@@ -137,7 +137,7 @@
   {/if}
 {/snippet}
 
-<article class="nItem" class:focus bind:this={el} id="note-{n.id}" use:hold={{ label: 'Note', items: holdItems }}>
+<article class="nItem" class:focus class:noSelect={onPhone() && !S.labs.select} bind:this={el} id="note-{n.id}" use:hold={{ label: 'Note', items: holdItems, text: true }}>
   <div class="meta">
     {#if showHabit && habitName}<span class="hab"><i style="background:{color}"></i>{habitName}</span>{/if}
     {#if n.from}<span class="fromTag">from {n.from}</span>{/if}

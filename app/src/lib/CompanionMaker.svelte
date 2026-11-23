@@ -7,7 +7,7 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { S, save } from './store.svelte';
   import { COMPANIONS, fullScriptOf } from './looks';
-  import { ALL_MOMENTS, FILL_INS, type AnyMoment } from './lines';
+  import { ALL_MOMENTS, FILL_INS, MAX_LINES, type AnyMoment } from './lines';
   import { playClip, playPhrase, stopClip, wake, type Phrase, type Timbre } from './audio';
   import { LIMITS, PICTURE_ACCEPT, DEFAULT_PIC, MOMENT_PHRASE, SLOTS, checkAudio, checkPicture, copyFrom, expand, fileOf, media, saveCompanion, type Changes, type Slot } from './mine.svelte';
   import { MOMENT_LABELS, NEW_MOMENTS, SLOT_LABELS, VOICE_LABELS } from './labels';
@@ -40,8 +40,13 @@
     return { kind: k.id, base, len: k.len, step: k.step };
   });
 
-  const three = (l?: string[]) => [l?.[0] ?? '', l?.[1] ?? '', l?.[2] ?? ''];
-  const words = $state(Object.fromEntries(ALL_MOMENTS.map((m) => [m, three(before?.lines[m])])) as Record<AnyMoment, string[]>);
+  /* A moment's lines to edit: its own (any number), shown as at least two boxes; empty boxes are simply left out. */
+  const linesToEdit = (l?: string[]) => {
+    const a = (l ?? []).slice(0, MAX_LINES);
+    while (a.length < 2) a.push('');
+    return a;
+  };
+  const words = $state(Object.fromEntries(ALL_MOMENTS.map((m) => [m, linesToEdit(before?.lines[m])])) as Record<AnyMoment, string[]>);
   const picks = $state<Partial<Record<string, { pic?: string; sound?: string }>>>(before ? $state.snapshot(before.moments) : {});
   let order = $state<'turns' | 'random'>(before?.order ?? 'turns');
   const clipSecs = $state<Partial<Record<string, number>>>({ ...(before?.clipSecs ?? {}) });
@@ -72,7 +77,7 @@
       desc = c.draft.desc;
       kind = c.draft.sound.kind;
       base = nearest(c.draft.sound.base);
-      for (const m of ALL_MOMENTS) words[m] = three(c.draft.lines[m]);
+      for (const m of ALL_MOMENTS) words[m] = linesToEdit(c.draft.lines[m]);
       Object.assign(picks, c.draft.moments ?? {});
       order = c.draft.order ?? 'turns';
       Object.assign(clipSecs, c.draft.clipSecs ?? {});
@@ -334,7 +339,7 @@
                 <span>{label}{#if NEW_MOMENTS.has(m)}<i class="newTag">New</i>{/if}</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
               </button>
-              {#each [0, 1, 2] as i (i)}
+              {#each words[m] as _, i (i)}
                 {@const len = words[m][i].length}
                 <div class="lineRow">
                   <input
@@ -342,14 +347,20 @@
                     id="w-{m}-{i}"
                     maxlength="80"
                     aria-label="{label}, line {i + 1}"
-                    placeholder={hana[m][i]}
+                    placeholder={hana[m][i] ?? ''}
                     class:tooLong={len > LIMIT}
                     bind:value={words[m][i]}
                     onfocus={(e) => ((lastInput = e.currentTarget), (lastAt = { m, i }))}
                   />
                   <span class="count" class:over={len > LIMIT}>{len ? len + '/' + LIMIT : ''}</span>
+                  {#if words[m].length > 1}
+                    <button class="lineX" type="button" aria-label="Remove {label}, line {i + 1}" onclick={() => words[m].splice(i, 1)}>×</button>
+                  {/if}
                 </div>
               {/each}
+              {#if words[m].length < MAX_LINES}
+                <button class="lnk addLine" type="button" onclick={() => { words[m].push(''); tick().then(() => document.getElementById(`w-${m}-${words[m].length - 1}`)?.focus()); }}>+ Add a line</button>
+              {/if}
               {#if words[m].some((l) => l.length > LIMIT)}<small class="overNote">A line over {LIMIT} may not fit beside their picture.</small>{/if}
             </div>
           {:else}

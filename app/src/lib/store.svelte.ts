@@ -13,7 +13,7 @@ import { HABIT_COLORS, isColor, colorHex } from './colors';
 import { SKINS } from './skins';
 import { AMBIENTS } from './sounds';
 import { LOOKS, FACES, POSES, companionOf } from './looks';
-import { ALL_MOMENTS } from './lines';
+import { ALL_MOMENTS, MAX_LINES } from './lines';
 import { PHRASES } from './audio';
 
 const KEY = 'fuwa-focus-v1';
@@ -63,7 +63,7 @@ function defaults(): AppState {
     dark: 'auto',
     face: 'slip',
     skinDark: 'night',
-    labs: { chapters: false },
+    labs: { chapters: false, hold: false, select: false },
     lock: { on: true, chip: true, private: false },
     icon: ''
   };
@@ -151,7 +151,7 @@ function myCompanions(v: unknown): MyCompanion[] {
     const raw = isObj(c.lines) ? c.lines : {};
     const lines: MyCompanion['lines'] = {};
     for (const m of ALL_MOMENTS) {
-      const said = strings(raw[m], 3, 80);
+      const said = strings(raw[m], MAX_LINES, 80);
       if (said.length) lines[m] = said;
     }
     const rawPicks = isObj(c.moments) ? c.moments : {};
@@ -487,7 +487,7 @@ export function sanitize(raw: unknown): AppState {
     moved,
     apart: cleanApart(raw.apart),
     face: raw.face === 'flowers' ? 'flowers' : 'slip',
-    labs: { chapters: bool(labs.chapters, false) },
+    labs: { chapters: bool(labs.chapters, false), hold: bool(labs.hold, false), select: bool(labs.select, false) },
     lock: { on: bool(lock.on, true), chip: bool(lock.chip, true), private: bool(lock.private, false) },
     icon: ICONS.some((x) => x.id === raw.icon) ? (raw.icon as string) : ''
   };

@@ -5,6 +5,17 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+### Changed
+- Holding for a menu (and sliding to move) is now in Settings → Experimental → "Hold for a menu", off unless you
+  switch it on. Everything it offers is still on the buttons as before.
+- Your own companions can have as many lines for a moment as you like (up to 12): two boxes to start, "+ Add a
+  line" for more, and × to remove one (at least one box always stays).
+- The paper slip keeps the same size whatever time it shows (up to 999:59).
+
+### Fixed
+- Words in notes can be selected and copied on a computer. On a phone this is in Experimental ("Select words in
+  notes on the phone").
+
 ## [0.4.0] - 2026-11-23
 
 ### Added

@@ -165,7 +165,7 @@ describe('companions and sounds made on this device', () => {
     expect(c.name).toBe('Kiri');
     expect(c.desc).toHaveLength(80);
     expect(c.sound).toEqual({ kind: 'pluck', base: 1760, len: 0.06, step: 0.13 });
-    expect(c.lines).toEqual({ ready: ['Hi!', 'y'.repeat(80), 'four'] });
+    expect(c.lines).toEqual({ ready: ['Hi!', 'y'.repeat(80), 'four', 'five'] });
     expect(c).toMatchObject({ moments: {}, order: 'turns', clipSecs: {}, outfits: [] });
     expect(c.pics).toEqual(['open', 'joy', 'full']);
     expect(c.voice).toEqual(['hello']);

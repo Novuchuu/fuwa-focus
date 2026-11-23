@@ -38,7 +38,7 @@
   const habits = S.habits.map((h) => h.name);
   let habit = $state(habits[0] ?? '');
   const slot = $derived((moments[m]?.pic as Slot | undefined) ?? DEFAULT_PIC[m]);
-  const text = $derived(fill(lines[m][turn % 3], { habit, minutes: 25, you: S.you, today: 50 }));
+  const text = $derived(fill(lines[m][turn % Math.max(1, lines[m].length)] ?? '', { habit, minutes: 25, you: S.you, today: 50 }));
 
   /* What plays here: a chosen sound, else this moment's own clip or notes, else nothing. */
   const sound = $derived.by((): { clip?: string; notes?: boolean; label: string } => {
