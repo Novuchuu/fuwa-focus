@@ -1,7 +1,7 @@
 <script lang="ts">
   /*
    * Make or change a companion. Only a name and a main picture are needed; every other picture falls back to the
-   * main one, and every moment without lines uses Hana's words. Advanced (folded away) picks the picture, sound
+   * main one, and every moment without lines stays quiet. Advanced (folded away) picks the picture, sound
    * and lines for each moment. Files are only written on Save. Outfits are added once the companion exists.
    */
   import { onDestroy, onMount, tick } from 'svelte';
@@ -347,7 +347,7 @@
                     id="w-{m}-{i}"
                     maxlength="80"
                     aria-label="{label}, line {i + 1}"
-                    placeholder={hana[m][i] ?? ''}
+                    placeholder={i === 0 ? 'Nothing (they stay quiet)' : ''}
                     class:tooLong={len > LIMIT}
                     bind:value={words[m][i]}
                     onfocus={(e) => ((lastInput = e.currentTarget), (lastAt = { m, i }))}
@@ -366,7 +366,7 @@
           {:else}
             <button type="button" class="momentRow" aria-expanded="false" onclick={() => toggleMoment(m)}>
               <span>{label}{#if NEW_MOMENTS.has(m)}<i class="newTag">New</i>{/if}</span>
-              <small>{n ? n + (n === 1 ? ' line' : ' lines') : "Hana's words"}</small>
+              <small>{n ? n + (n === 1 ? ' line' : ' lines') : 'Quiet'}</small>
             </button>
           {/if}
         {/each}
@@ -456,7 +456,7 @@
             </select>
           </div>
           <div class="pickLines">
-            <span>Lines: {filled(m) ? filled(m) + ' of yours' : "Hana's words"}</span>
+            <span>Lines: {filled(m) ? filled(m) + ' of yours' : 'none (quiet)'}</span>
             <button class="lnk" type="button" onclick={() => editLines(m)}>Edit lines</button>
           </div>
         </div>

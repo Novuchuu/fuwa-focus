@@ -115,6 +115,26 @@
       <span class="dots">•••</span>
     </div>
   </div>
+  {:else if S.face === 'calendar'}
+  <!-- A desk flip calendar: rings on top, the mode on the coloured band, the minutes as the big date. -->
+  <div class="slipStage">
+    <div class="flipCal">
+      <span class="fcRings" aria-hidden="true"><i></i><i></i></span>
+      <span class="fcBand">{MODES[T.mode].k}<small>{modeLabel}</small></span>
+      <span class="fcPage" role="timer"><b>{clock.split(':')[0]}</b><span>:{clock.split(':')[1] ?? '00'}</span>{#if !countsUp()}<span class="slipBar" aria-hidden="true"><i style="width:{doneShare * 100}%"></i></span>{/if}</span>
+      <span class="fcUnder" aria-hidden="true"></span>
+    </div>
+  </div>
+  {:else if S.face === 'ribbon'}
+  <!-- A bookmark ribbon: the mode down the ribbon, the time below it, filling from the top as it goes. -->
+  <div class="slipStage">
+    <div class="fRib">
+      {#if !countsUp()}<span class="fRibFill" aria-hidden="true" style="height:{doneShare * 100}%"></span>{/if}
+      <span class="fRibK">{MODES[T.mode].k}</span>
+      <span class="fRibTime" role="timer">{clock}</span>
+      <span class="modeLabel">{modeLabel}</span>
+    </div>
+  </div>
   {:else}
   <!-- The paper slip: the mode as a little stamp, the time, and a strip along the bottom that fills as it goes. -->
   <div class="slipStage">

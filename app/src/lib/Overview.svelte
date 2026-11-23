@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { hold, type HoldOpts } from './hold.svelte';
+  import { hold, held, type HoldOpts } from './hold.svelte';
   import type { Snippet } from 'svelte';
-  import { S } from './store.svelte';
+  import { S, save } from './store.svelte';
   import { clock } from './clock.svelte';
   import { face, nameOf } from './mine.svelte';
   import { T } from './timer.svelte';
@@ -116,6 +116,9 @@
 <div class="ovHead">
   <h2>Your habits</h2>
   <span class="sub">today · this week ({shortDate(sunday)} – {shortDate(addDays(sunday, 6))})</span>
+  {#if holdFor && S.habits.filter((h) => !h.arch).length > 1}
+    <button class="lnk rearr" type="button" onclick={() => { held.arranging = 'habits'; held.done = save; }}>Rearrange</button>
+  {/if}
 </div>
 
 {@render top?.()}

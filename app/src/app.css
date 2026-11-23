@@ -240,7 +240,7 @@ details .row{margin-top:10px}
 .monthNav{display:flex;align-items:center;margin-left:auto;font-family:var(--display)}
 .monthNav span{min-width:8.5em;text-align:center}
 .monthNav button:disabled{opacity:.3;cursor:default}
-.cal{display:grid;grid-template-columns:repeat(7,36px) auto;gap:4px;align-items:center;width:max-content;max-width:100%}
+.fCal{display:grid;grid-template-columns:repeat(7,36px) auto;gap:4px;align-items:center;width:max-content;max-width:100%}
 .cal b{font-weight:400;font-size:.72rem;color:var(--ink-soft);text-align:center}
 .cd{width:36px;height:36px;border-radius:50%;border:1px solid transparent;background:none;font-size:.82rem;font-variant-numeric:tabular-nums;padding:0}
 .cd[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
@@ -582,3 +582,23 @@ body.arrangingOn .app{padding-bottom:96px}
 @media (prefers-reduced-motion:reduce){.slipBar i{transition:none}}
 /* Notes on a phone: words aren't selectable unless Experimental → Select words in notes is on. */
 .nItem.noSelect{-webkit-user-select:none;user-select:none}
+.say:empty{visibility:hidden}
+/* Timer look: flip calendar. */
+.flipCal{position:relative;width:min(240px,64vw);padding-top:12px;display:grid;justify-items:stretch}
+.fcRings{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-around;padding:0 22%;z-index:1}
+.fcRings i{width:10px;height:24px;border-radius:6px;border:2.5px solid var(--ink-soft);background:var(--bg)}
+.fcBand{display:grid;justify-items:center;padding:16px 10px 8px;border-radius:16px 16px 0 0;background:var(--accent);color:#fff;font-family:var(--display);font-size:1.2rem;letter-spacing:.35em}
+.fcBand small{font-family:inherit;font-size:.62rem;letter-spacing:.3em;text-transform:uppercase;opacity:.85}
+.fcPage{position:relative;display:flex;align-items:baseline;justify-content:center;gap:2px;padding:14px 10px 22px;background:var(--card-solid);border:1.5px solid var(--rule);border-top:0;border-radius:0 0 16px 16px;overflow:hidden;font-family:var(--display);font-variant-numeric:tabular-nums;line-height:1}
+.fcPage b{font-weight:400;font-size:clamp(4rem,20vw,5.4rem);min-width:2.2ch;text-align:right}
+.fcPage span{font-size:clamp(1.4rem,6vw,1.8rem);color:var(--ink-soft);min-width:2.4ch}
+.fcPage::after{content:"";position:absolute;left:10%;right:10%;top:50%;height:1px;background:var(--rule)}
+.fcUnder{height:8px;margin:0 8px;border:1.5px solid var(--rule);border-top:0;border-radius:0 0 12px 12px;background:var(--card)}
+/* Timer look: bookmark ribbon. */
+.fRib{position:relative;width:min(150px,40vw);min-height:230px;padding:20px 8px 52px;box-sizing:border-box;display:grid;justify-items:center;align-content:start;gap:12px;background:var(--card-solid);border:1.5px solid var(--rule);border-bottom:0;clip-path:polygon(0 0,100% 0,100% 100%,50% 86%,0 100%);overflow:hidden}
+.fRibFill{position:absolute;left:0;right:0;top:0;background:var(--accent-soft);transition:height .9s linear}
+.fRibK{position:relative;writing-mode:vertical-rl;white-space:nowrap;font-family:var(--display);font-size:1.6rem;letter-spacing:.25em;color:var(--mark)}
+.fRibTime{position:relative;font-family:var(--display);font-size:clamp(2rem,9vw,2.4rem);font-variant-numeric:tabular-nums;line-height:1;min-width:5.4ch;text-align:center}
+.fRib .modeLabel{position:relative;font-size:.68rem;letter-spacing:.3em}
+.faceSeg{flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){.fRibFill{transition:none}}

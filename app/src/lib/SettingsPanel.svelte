@@ -135,9 +135,10 @@
 
   <div class="set">
     <span class="lab" id="faceSet">Timer look</span>
-    <div class="seg" role="group" aria-labelledby="faceSet">
-      <button type="button" aria-pressed={S.face === 'slip'} onclick={() => { S.face = 'slip'; save(); }}>Paper slip</button>
-      <button type="button" aria-pressed={S.face === 'flowers'} onclick={() => { S.face = 'flowers'; save(); }}>Flowers</button>
+    <div class="seg faceSeg" role="group" aria-labelledby="faceSet">
+      {#each [['slip', 'Paper slip'], ['calendar', 'Flip calendar'], ['ribbon', 'Bookmark'], ['flowers', 'Flowers']] as const as [f, name] (f)}
+        <button type="button" aria-pressed={S.face === f} onclick={() => { S.face = f; save(); }}>{name}</button>
+      {/each}
     </div>
   </div>
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { backStep } from './back.svelte';
-  import { hold, moveTo, idsOf, putInOrder, type HoldItem, type HoldOpts } from './hold.svelte';
+  import { hold, held, moveTo, idsOf, putInOrder, type HoldItem, type HoldOpts } from './hold.svelte';
   import { homeTaps } from './nav.svelte';
   import { slide } from 'svelte/transition';
   import { S, save } from './store.svelte';
@@ -503,7 +503,7 @@
       {/if}
     {/if}
 
-    <div class="secHead"><h3>Your notebooks</h3></div>
+    <div class="secHead"><h3>Your notebooks</h3>{#if books.filter((b) => b.b && !b.arch).length > 1}<button class="lnk" type="button" onclick={() => { held.arranging = 'books'; held.done = save; }}>Rearrange</button>{/if}</div>
     {#if books.length}
       <div class="covers">
         {#each books as bk (bk.b || 'loose')}

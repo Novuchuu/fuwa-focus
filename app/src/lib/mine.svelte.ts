@@ -412,19 +412,17 @@ export const MOMENT_PHRASE: Partial<Record<AnyMoment, Phrase>> = { focus: 'start
 /** Which picture a companion shows at a moment. */
 export const slotFor = (look: string, m: AnyMoment): Slot => (myCompanion(look)?.moments[m]?.pic as Slot | undefined) ?? DEFAULT_PIC[m];
 
-/** What a companion says: their own lines where they have them, Hana's elsewhere. At least one per moment. */
+/** What a companion says: their own lines, and nothing at a moment they have none for (they stay quiet). */
 export function linesOf(look: string): FullScript {
   const c = myCompanion(look);
   if (!c) return fullScriptOf(look);
   return expand(c.lines);
 }
-/** A companion's own lines for each moment (as many as they have), with Hana's words where there are none. */
+/** A companion's own lines for each moment (as many as they have); a moment without any is left quiet (no lines). */
 export function expand(lines: MyCompanion['lines']): FullScript {
-  const hana = fullScriptOf('default');
   const out = {} as FullScript;
   for (const m of ALL_MOMENTS) {
-    const own = (lines[m] ?? []).filter((l) => l.trim());
-    out[m] = own.length ? own : [...hana[m]];
+    out[m] = (lines[m] ?? []).filter((l) => l.trim());
   }
   return out;
 }

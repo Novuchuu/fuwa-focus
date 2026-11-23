@@ -5,11 +5,19 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-23
+
+### Added
+- Two more Timer looks in Settings → Timer look: **Flip calendar** (the minutes as the big date, the mode on the
+  coloured band) and **Bookmark** (a ribbon that fills from the top as the session goes).
+- **Rearrange** links on Habits and on the Notebook shelf, to put them in order with the ≡ handles.
+- One place for files shared from Fuwa Focus: Garden → **Shared with you** opens a companion or a sound.
+
 ### Changed
 - Holding for a menu (and sliding to move) is now in Settings → Experimental → "Hold for a menu", off unless you
   switch it on. Everything it offers is still on the buttons as before.
 - Your own companions can have as many lines for a moment as you like (up to 12): two boxes to start, "+ Add a
-  line" for more, and × to remove one (at least one box always stays).
+  line" for more, and × to remove one. A moment without lines stays quiet (it no longer borrows Hana's words).
 - The paper slip keeps the same size whatever time it shows (up to 999:59).
 
 ### Fixed
@@ -144,6 +152,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.4.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.2.0

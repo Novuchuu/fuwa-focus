@@ -16,12 +16,12 @@ const kiri = {
 };
 
 describe('companions made in the app', () => {
-  it('say their own lines, as many as they have, and Hana\'s where they have none', () => {
+  it('say their own lines, as many as they have, and nothing where they have none', () => {
     Object.assign(S, sanitize({ mine: { companions: [kiri], sounds: [] }, look: 'u-kiri01' }));
     const said = linesOf('u-kiri01');
     expect(said.ready).toEqual(['Hi!']);
     expect(said.focus).toEqual(['One', 'Two']);
-    expect(said.break).toEqual(scriptOf('default').break);
+    expect(said.break).toEqual([]);
     expect(timbreOf('u-kiri01').kind).toBe('flute');
   });
 

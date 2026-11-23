@@ -265,10 +265,9 @@
       {/each}
       <div class="skin make">
         <h3>Make your own</h3>
-        <p>Draw them yourself, or open one a friend sent you.</p>
+        <p>Draw them yourself, with their own lines and voice.</p>
         <div class="row">
           <button class="btn sm" type="button" onclick={() => ((starting = true), (msg = ''))}>New companion</button>
-          <button class="btn sm" type="button" disabled={opening} onclick={() => openIn?.click()}>{opening ? 'Opening…' : 'Open a file'}</button>
         </div>
       </div>
     </div>
@@ -317,9 +316,17 @@
           <div class="row">
             <button class="btn sm" type="button" disabled={adding} onclick={() => soundIn?.click()}>{adding ? 'Adding…' : 'From a file'}</button>
             {#if canDownload()}<button class="btn sm" type="button" onclick={() => ((fromLink = true), (msg = ''))}>From a link</button>{/if}
-            <button class="btn sm" type="button" disabled={opening} onclick={() => openIn?.click()}>Open a shared file</button>
           </div>
         {/if}
+      </div>
+    </div>
+
+    <!-- One place to bring in anything shared from Fuwa Focus (a companion or a sound); sharing is by each one's Share. -->
+    <h2>Shared with you</h2>
+    <div class="skin make importSpot">
+      <p>Open a companion or a sound someone shared from their Fuwa Focus. To share one of yours, tap Share next to it.</p>
+      <div class="row">
+        <button class="btn sm" type="button" disabled={opening} onclick={() => openIn?.click()}>{opening ? 'Opening…' : 'Open a shared file'}</button>
       </div>
     </div>
   {/if}
