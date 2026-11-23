@@ -10,7 +10,8 @@ rem doesn't wait at the end (the build window and make-release.bat use that). Ex
 setlocal
 set "HERE=%~dp0"
 if "%~1"=="" (
-  start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%HERE%tools\builder.ps1"
+  rem conhost --headless: no console window at all, even where Windows Terminal would otherwise show one.
+  start "" conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%HERE%tools\builder.ps1"
   exit /b 0
 )
 set "APP=%HERE%app"
