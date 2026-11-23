@@ -14,7 +14,7 @@
   import type { Habit } from './types';
   import HabitMergeSheet from './HabitMergeSheet.svelte';
   import { hx } from './habitUi.svelte';
-  import { moveTo, type HoldItem, type HoldOpts } from './hold.svelte';
+  import { moveTo, idsOf, putInOrder, type HoldItem, type HoldOpts } from './hold.svelte';
   import { sameNamedPair, keeper, pairKey } from './habitMerge';
 
   /** ontimer: show the Timer screen (a habit was started from the All habits view). */
@@ -84,7 +84,7 @@
     ];
   }
   /* Holding and dragging a habit moves it in the list (and on the Notebook shelf, which follows this order). */
-  const holdFor = (h: Habit): HoldOpts => ({ label: h.name, items: () => itemsFor(h), drag: { group: 'habits', id: h.id, name: h.name, move: (id, to) => moveTo(S.habits, id, to), done: save } });
+  const holdFor = (h: Habit): HoldOpts => ({ label: h.name, items: () => itemsFor(h), drag: { group: 'habits', id: h.id, name: h.name, move: (id, to) => moveTo(S.habits, id, to), done: save, order: () => idsOf(S.habits), setOrder: (ids) => putInOrder(S.habits, ids) } });
   $effect(() => {
     if (hx.editView) editing = true;
   });

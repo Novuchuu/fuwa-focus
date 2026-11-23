@@ -21,6 +21,8 @@ the newest release is at the top.
 - The "newer version" banner on the phone said "Update this PC". It now says "Update this phone", names the
   device that has the newer version, and its Update button gets the new version from the PC over Wi-Fi.
 - The top row of squares in the Grid view was cut off a little.
+- Dragging a habit or notebook around a lot could leave it stuck out of place. Dragging past the edge of the
+  window, letting go outside it, or pressing Esc now cancels the move and puts everything back.
 
 ## [0.3.0] - 2026-11-22
 

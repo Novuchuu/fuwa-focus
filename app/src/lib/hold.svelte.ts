@@ -29,6 +29,9 @@ export interface DragSpec {
   done: () => void;
   /** Its name, for the handle's label. */
   name?: string;
+  /** The list's order (ids) and a way to put it back, so a cancelled drag (Esc, or leaving the window) undoes itself. */
+  order?: () => string[];
+  setOrder?: (ids: string[]) => void;
 }
 export interface HoldOpts {
   items: () => HoldItem[];
@@ -145,7 +148,7 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
     if (!e.isPrimary) return;
     lastX = e.clientX;
     lastY = e.clientY;
-    if (dragging) return dragTo(e.clientX, e.clientY);
+    if (dragging) return;
     const far = Math.hypot(e.clientX - sx, e.clientY - sy);
     if (!fired && far > SLOP) clear();
     else if (fired && o.drag && far > DRAG_START) {
@@ -161,7 +164,7 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   }
   function cancel() {
     clear();
-    if (dragging) endDrag();
+    if (dragging) cancelDrag();
     fired = false;
   }
   /* Once the menu is open (or the thing is moving), the finger shouldn't scroll the page underneath. */
@@ -216,8 +219,46 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       .map((x) => x.closest<HTMLElement>(`[data-hold-group="${g}"]`))
       .find((x): x is HTMLElement => !!x && x !== node);
   }
+  /* While dragging: the order it started from, and the listeners that end or cancel it from anywhere. */
+  let startOrder: string[] | null = null;
+  const onWinUp = () => dragging && endDrag();
+  const onWinBlur = () => dragging && cancelDrag();
+  const onWinKey = (e: KeyboardEvent) => {
+    if (dragging && e.key === 'Escape') {
+      e.preventDefault();
+      cancelDrag();
+    }
+  };
+  const onLeave = () => dragging && cancelDrag();
+  /*
+   * Moves are followed on the whole window, not just the thing: when it moves to its new place in the list the
+   * browser drops its hold on the pointer, and the thing would stop hearing about the finger.
+   */
+  const onWinMove = (e: PointerEvent) => {
+    if (!dragging || !e.isPrimary) return;
+    /* No button down any more: it was let go outside the window. Put it back. */
+    if (e.pointerType === 'mouse' && e.buttons === 0) return cancelDrag();
+    dragTo(e.clientX, e.clientY);
+  };
+  function watch(on: boolean) {
+    const f = on ? addEventListener : removeEventListener;
+    f('pointermove', onWinMove as EventListener, true);
+    f('pointerup', onWinUp, true);
+    f('pointercancel', onWinBlur, true);
+    f('blur', onWinBlur);
+    f('keydown', onWinKey, true);
+    const d = on ? document.documentElement.addEventListener.bind(document.documentElement) : document.documentElement.removeEventListener.bind(document.documentElement);
+    d('mouseleave', onLeave);
+  }
+
   function beginDrag(x: number, y: number) {
+    /* Only one thing moves at a time: anything left mid-drag is put down first. */
+    for (const el of document.querySelectorAll<HTMLElement>('.holdable.dragging')) {
+      el.classList.remove('dragging');
+      el.style.transform = '';
+    }
     dragging = true;
+    startOrder = o.drag?.order?.() ?? null;
     const r = node.getBoundingClientRect();
     left0 = r.left;
     top0 = r.top;
@@ -225,10 +266,13 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
     hx = px = x;
     hy = py = y;
     node.classList.add('dragging');
+    watch(true);
     tick();
     raf = requestAnimationFrame(autoScroll);
   }
   function dragTo(x: number, y: number) {
+    /* Gone past the edge of the window: cancel, rather than guess where it was meant to go. */
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return cancelDrag();
     px = x;
     py = y;
     place();
@@ -240,12 +284,26 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       requestAnimationFrame(place);
     }
   }
-  function endDrag() {
+  function settle() {
     dragging = false;
+    watch(false);
     cancelAnimationFrame(raf);
     node.classList.remove('dragging');
     node.style.transform = '';
     tx = ty = 0;
+  }
+  function endDrag() {
+    if (!dragging) return;
+    settle();
+    startOrder = null;
+    o.drag?.done();
+  }
+  /* Put everything back where it was before this drag. */
+  function cancelDrag() {
+    if (!dragging) return;
+    settle();
+    if (startOrder && o.drag?.setOrder) o.drag.setOrder(startOrder);
+    startOrder = null;
     o.drag?.done();
   }
   function hDown(e: PointerEvent) {
@@ -254,9 +312,6 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
     e.stopPropagation();
     handle!.setPointerCapture(e.pointerId);
     beginDrag(e.clientX, e.clientY);
-  }
-  function hMove(e: PointerEvent) {
-    if (dragging) dragTo(e.clientX, e.clientY);
   }
   function hUp() {
     if (dragging) endDrag();
@@ -282,9 +337,8 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       handle.textContent = '≡';
       handle.setAttribute('aria-label', `Move ${o.drag?.name ?? o.label ?? 'this'} (drag, or use the arrow keys)`);
       handle.addEventListener('pointerdown', hDown);
-      handle.addEventListener('pointermove', hMove);
       handle.addEventListener('pointerup', hUp);
-      handle.addEventListener('pointercancel', hUp);
+      handle.addEventListener('pointercancel', () => cancelDrag());
       handle.addEventListener('keydown', hKey);
       node.appendChild(handle);
     } else if (!on && handle) {
@@ -330,11 +384,19 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       node.removeEventListener('touchmove', touchMove);
       node.removeEventListener('contextmenu', context);
       node.removeEventListener('click', blockTap, true);
+      if (dragging) settle();
     }
   };
 }
 
 /** Move item `id` to where `to` is in a list of things with ids (for drag to reorder). */
+/** For DragSpec.order / setOrder: a list's ids, and putting a list back into a saved order. */
+export const idsOf = (list: { id: string }[]): string[] => list.map((x) => x.id);
+export function putInOrder<T extends { id: string }>(list: T[], ids: string[]): void {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  list.sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+}
+
 export function moveTo<T extends { id: string }>(list: T[], id: string, to: string): void {
   const from = list.findIndex((x) => x.id === id);
   const at = list.findIndex((x) => x.id === to);
