@@ -14,3 +14,4 @@ release/
 apk/*.version
 tools/last-build-log.txt
 *.lnk
+tools/build-times.json

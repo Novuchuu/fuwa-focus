@@ -165,7 +165,11 @@ try {
       </StackPanel>
 
       <StackPanel x:Name="RunPanel" Visibility="Collapsed">
-        <ProgressBar x:Name="Bar" Height="6" Margin="0,20,0,16" IsIndeterminate="True" Foreground="#4C7D67" Background="#DCEBE3" BorderThickness="0"/>
+        <ProgressBar x:Name="Bar" Height="8" Margin="0,20,0,6" Minimum="0" Maximum="100" IsIndeterminate="True" Foreground="#4C7D67" Background="#DCEBE3" BorderThickness="0"/>
+        <Grid Margin="0,0,0,14">
+          <TextBlock x:Name="Eta" FontSize="12" Foreground="#5F5D6E" HorizontalAlignment="Left"/>
+          <TextBlock x:Name="Pct" FontSize="12" Foreground="#5F5D6E" HorizontalAlignment="Right"/>
+        </Grid>
         <StackPanel x:Name="Steps"/>
         <TextBox x:Name="Details" Visibility="Collapsed" Height="150" IsReadOnly="True" FontFamily="Consolas" FontSize="11"
                  TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
@@ -185,7 +189,7 @@ try {
 
     $win = [Windows.Markup.XamlReader]::Parse($xaml)
     $ui = @{}
-    foreach ($n in 'Icon', 'Heading', 'Sub', 'AskPanel', 'VerBox', 'Where', 'InstallBox', 'RunPanel', 'Bar', 'Steps', 'Details', 'DetailsBtn', 'FolderBtn', 'CloseBtn', 'GoBtn') { $ui[$n] = $win.FindName($n) }
+    foreach ($n in 'Icon', 'Heading', 'Sub', 'AskPanel', 'VerBox', 'Where', 'InstallBox', 'RunPanel', 'Bar', 'Eta', 'Pct', 'Steps', 'Details', 'DetailsBtn', 'FolderBtn', 'CloseBtn', 'GoBtn') { $ui[$n] = $win.FindName($n) }
 
     $iconPath = Join-Path $app 'src-tauri\icons\128x128.png'
     if (Test-Path -LiteralPath $iconPath) {
@@ -237,12 +241,72 @@ try {
     $script:ver = ''
     $script:testKey = $false
 
+    # ---------- progress and time left ----------
+    # How long each step took (seconds), kept in tools\build-times.json and averaged with each new build. Until
+    # there has been a build, the times are guesses. Steps: packages, Windows app, Android app, release folder, install.
+    $timesPath = Join-Path $PSScriptRoot 'build-times.json'
+    $script:expect = @(40.0, 300.0, 240.0, 5.0, 20.0)
+    $script:guessing = $true
+    try {
+        if (Test-Path -LiteralPath $timesPath) {
+            $saved = @(Get-Content -Raw -LiteralPath $timesPath | ConvertFrom-Json)
+            for ($i = 0; $i -lt 5 -and $i -lt $saved.Count; $i++) { if ([double]$saved[$i] -gt 0) { $script:expect[$i] = [double]$saved[$i] } }
+            $script:guessing = $false
+        }
+    } catch { }
+    $script:took = @(0.0, 0.0, 0.0, 0.0, 0.0)
+    $script:shownPhase = -1
+    $script:phaseStart = Get-Date
+    $script:started = Get-Date
+
+    # A step began (or, with -1, the last one ended): note how long the one before took.
+    function Note-Phase([int]$index) {
+        if ($index -eq $script:shownPhase) { return }
+        $now = Get-Date
+        if ($script:shownPhase -ge 0 -and $script:shownPhase -lt 5) { $script:took[$script:shownPhase] = ($now - $script:phaseStart).TotalSeconds }
+        $script:shownPhase = $index
+        $script:phaseStart = $now
+    }
+    function Format-Left([double]$sec) {
+        if ($sec -lt 45) { return 'Almost done' }
+        if ($sec -lt 90) { return 'About a minute left' }
+        return 'About ' + [Math]::Round($sec / 60) + ' minutes left'
+    }
+    function Show-Progress {
+        if ($script:shownPhase -lt 0) { return }
+        $n = $script:rows.Count
+        $cur = [Math]::Min($script:shownPhase, $n - 1)
+        $inStep = ((Get-Date) - $script:phaseStart).TotalSeconds
+        $before = 0.0; for ($i = 0; $i -lt $cur; $i++) { $before += $script:expect[$i] }
+        $after = 0.0; for ($i = $cur + 1; $i -lt $n; $i++) { $after += $script:expect[$i] }
+        # A step running longer than last time stretches its own share, so the bar slows down instead of stopping.
+        $share = [Math]::Max($script:expect[$cur], $inStep / 0.9)
+        $total = $before + $share + $after
+        $pct = [Math]::Min(99, 100 * ($before + $inStep) / $total)
+        $ui.Bar.IsIndeterminate = $false
+        $ui.Bar.Value = $pct
+        $ui.Pct.Text = [string][Math]::Floor($pct) + '%'
+        $ui.Eta.Text = (Format-Left ($total - $before - $inStep)) + $(if ($script:guessing) { ' (a guess, this first time)' } else { '' })
+    }
+    function Save-Times {
+        try {
+            $out = @()
+            for ($i = 0; $i -lt 5; $i++) {
+                $v = $script:expect[$i]
+                if ($script:took[$i] -gt 0) { $v = if ($script:guessing) { $script:took[$i] } else { ($script:expect[$i] + $script:took[$i]) / 2 } }
+                $out += [Math]::Round($v, 1)
+            }
+            Set-Content -LiteralPath $timesPath -Value (ConvertTo-Json -InputObject $out -Compress) -Encoding UTF8
+        } catch { }
+    }
+
     function Fail([string]$why) {
         $script:state = 'failed'
         Set-Step $script:phase $true
         $ui.Heading.Text = 'The build did not finish'
         $ui.Sub.Text = $why
         $ui.Bar.IsIndeterminate = $false; $ui.Bar.Value = 0
+        $ui.Eta.Text = ''; $ui.Pct.Text = ''
         $ui.Details.Text = Read-LogTail $log 6000
         $ui.Details.Visibility = 'Visible'; $ui.Details.ScrollToEnd()
         $ui.DetailsBtn.Visibility = 'Collapsed'
@@ -250,8 +314,13 @@ try {
     }
     function Finish {
         $script:state = 'done'
+        Note-Phase -1
+        Save-Times
         Set-Step $script:rows.Count
         $ui.Bar.IsIndeterminate = $false; $ui.Bar.Value = 100
+        $ui.Pct.Text = '100%'
+        $mins = [Math]::Round(((Get-Date) - $script:started).TotalMinutes)
+        $ui.Eta.Text = if ($mins -lt 1) { 'Took under a minute' } elseif ($mins -eq 1) { 'Took about a minute' } else { "Took about $mins minutes" }
         $ui.Heading.Text = "Fuwa Focus $($script:ver) is ready " + [char]0x2740
         $ui.Sub.Text = "In release\$($script:ver): the Windows installer, the Android app and SHA256SUMS.txt."
         if ($script:testKey) {
@@ -298,6 +367,9 @@ try {
         $ui.Heading.Text = "Building Fuwa Focus $v"
         $ui.Sub.Text = 'This takes a while (longest the first time). You can keep using your PC.'
         Set-Step 0
+        $script:started = Get-Date
+        Note-Phase 0
+        Show-Progress
 
         $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
         if (Test-Path -LiteralPath $cargoBin) { $env:PATH = $cargoBin + ';' + $env:PATH }
@@ -321,6 +393,8 @@ try {
                 $p = Get-Phase $tail $script:phase
                 $script:phase = $p.Index
                 Set-Step $script:phase
+                Note-Phase $script:phase
+                Show-Progress
                 $ui.Sub.Text = $p.Message
                 if ($ui.Details.Visibility -eq 'Visible') { $ui.Details.Text = $tail; $ui.Details.ScrollToEnd() }
                 if ($script:proc.HasExited) {
@@ -332,6 +406,8 @@ try {
                     if (-not $ui.InstallBox.IsChecked) { Finish; return }
                     $script:phase = 4
                     Set-Step 4
+                    Note-Phase 4
+                    Show-Progress
                     $ui.Sub.Text = 'Updating Fuwa Focus on this PC.'
                     $script:wasInstalled = [bool](Find-Exe $installDir)
                     Get-Process -Name 'fuwa-focus' -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -343,6 +419,7 @@ try {
                 }
             }
             elseif ($script:state -eq 'install') {
+                Show-Progress
                 if ($script:inst.HasExited) {
                     $exe = Find-Exe $installDir
                     if ($exe) { Start-Process -FilePath $exe }
