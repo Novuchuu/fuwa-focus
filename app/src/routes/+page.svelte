@@ -17,9 +17,9 @@
   import WhatsNew from '$lib/WhatsNew.svelte';
   import HoldMenu from '$lib/HoldMenu.svelte';
   import { NEWS_VERSION } from '$lib/whatsNew';
-  import { startSyncHost, autoSyncNow, startAutoSync, sync, versionState } from '$lib/syncRun.svelte';
+  import { startSyncHost, autoSyncNow, startAutoSync, sync, versionState, updateFromPc } from '$lib/syncRun.svelte';
   import { homeTaps } from '$lib/nav.svelte';
-  import { updateInfo, updateStart } from '$lib/native';
+  import { updateInfo, updateStart, onPhone } from '$lib/native';
   import { flushSave } from '$lib/store.svelte';
   import { compact } from '$lib/fmt';
   import Onboarding from '$lib/Onboarding.svelte';
@@ -225,10 +225,20 @@
         <button class="petals" type="button" title="{S.petals.toLocaleString()} petals, earned by focusing. Opens the Garden." aria-label="{S.petals.toLocaleString()} petals. Open the Garden" onclick={() => (tab = 'shop')}><NavIcon name="petal" /><span>{compact(S.petals)}</span></button>
       </header>
       {#if newerPhone && !later}
+        {@const upd = sync.update?.id === newerPhone.id ? sync.update : null}
         <div class="newer">
           <img src={face(S.look, 'open')} alt="" width="44" height="44" />
-          <p><b>{newerPhone.name} has a newer Fuwa Focus ({newerPhone.version})</b><small class="sub">Update this PC to keep syncing.</small></p>
-          {#if canUpdate}<button class="btn sm primary" type="button" onclick={updateNow}>Update now</button>{/if}
+          <p>
+            <b>{newerPhone.name} has a newer Fuwa Focus ({newerPhone.version})</b>
+            <small class="sub">
+              {#if upd?.step === 'copying'}Getting it from {newerPhone.name}{upd.total ? ` · ${Math.round((upd.got / upd.total) * 100)}%` : '…'}
+              {:else if upd?.msg}{upd.msg}
+              {:else}Update this {onPhone() ? 'phone' : 'PC'} to keep syncing with it.{/if}
+            </small>
+          </p>
+          {#if onPhone() && newerPhone.apk}
+            <button class="btn sm primary" type="button" disabled={!!sync.busy || upd?.step === 'copying'} onclick={() => updateFromPc(newerPhone.id)}>Update</button>
+          {:else if canUpdate}<button class="btn sm primary" type="button" onclick={updateNow}>Update now</button>{/if}
           <button class="lnk" type="button" onclick={() => (later = true)}>Later</button>
         </div>
       {/if}

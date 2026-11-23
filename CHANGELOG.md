@@ -5,6 +5,10 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+### Fixed
+- The "newer version" banner on the phone said "Update this PC". It now says "Update this phone", names the
+  device that has the newer version, and its Update button gets the new version from the PC over Wi-Fi.
+
 ## [0.3.0] - 2026-11-22
 
 Sync data format 3: a 0.3.0 device only syncs with 0.3.0 or newer. Update both (the phone can update from the PC).
