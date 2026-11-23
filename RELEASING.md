@@ -19,16 +19,24 @@ Releases live on GitHub under **Releases**, one per version tag (`v0.1.0`, `v0.2
 2. **Write the changes** at the top of `CHANGELOG.md` under a new `## [0.2.0] - YYYY-MM-DD` heading, and add the
    link line at the bottom.
 
-3. **Build both apps** on the PC: double-click **`build-all.bat`**. It builds the Windows installer, then the
-   signed APK, and puts both in `release\` with the version in their names, plus `SHA256SUMS.txt`. It takes a
-   while; the window says what it's doing and waits at the end. (It only builds; to install the new version on
-   this PC, use Settings → Updates in the app.)
+3. **Commit and push** the version bump and changelog to `main` on GitHub.
 
-   The two halves can also be run on their own: `build-apk.bat` for the APK only, and Settings → Updates (or
-   `Update desktop app.bat`) to build and install the desktop app.
+4. **Build and publish** on the PC: double-click **`make-release.bat`**. It:
+   - gets the latest code from GitHub (the first time, it links the folder to GitHub; the signing key, builds
+     and backups stay where they are),
+   - stops if this version is already released or `CHANGELOG.md` has no section for it,
+   - builds both apps with `build-all.bat` (the Windows installer, then the signed APK) into `release\`,
+   - stops if the APK was signed with the test key,
+   - shows what it's about to publish and asks, then creates the GitHub release `v<version>` with the three
+     files and the changelog section as the notes.
 
-4. **Commit, tag and publish:** commit the version bump and changelog, tag `v<version>`, push, then create the GitHub
-   release from the tag with the two files attached and the changelog section as the notes.
+   `make-release.bat nobuild` skips the build and publishes what `build-all.bat` already put in `release\`.
+
+   Needed once on the PC: Git and the GitHub CLI (`winget install Git.Git GitHub.cli`); the first run asks you to
+   sign in to GitHub in the browser.
+
+   To only build (no release), double-click `build-all.bat`. `build-apk.bat` builds just the APK, and
+   Settings → Updates (or `Update desktop app.bat`) builds and installs the desktop app.
 
 ## What a developer needs
 

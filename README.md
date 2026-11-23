@@ -44,6 +44,7 @@ starts or pauses with the Space key. Your data is kept on this PC only; Settings
     tools\updater.ps1        the update window
     tools\install-plain.bat  the same build in a console window, for troubleshooting
     build-all.bat            build the Windows installer and the APK into release\ (for a release)
+    make-release.bat         get the code from GitHub, build both, and publish a GitHub release (asks first)
     build-apk.bat            build and sign the Android APK into apk\
     apk\                     built Android packages and the old test signing key (not in git)
     signing\                 the release signing key and its password (not in git: back it up!)

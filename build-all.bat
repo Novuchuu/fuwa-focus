@@ -4,6 +4,8 @@ rem in release\ with the version in their names, with SHA256SUMS.txt. It doesn't
 rem Settings > Updates in the app, or "Update desktop app.bat").
 rem Needs Node.js, Rust and Android Studio (SDK and NDK). The APK is signed with signing\ if it's there, otherwise
 rem with the test key, and this says so. See RELEASING.md.
+rem "build-all.bat nopause" doesn't wait at the end (make-release.bat uses that). Exit code 3: built, but with the
+rem test key.
 setlocal
 set "HERE=%~dp0"
 set "APP=%HERE%app"
@@ -60,14 +62,16 @@ findstr /c:"No release key found" "%HERE%apk\build-log.txt" >nul 2>nul
 if not errorlevel 1 (
   echo.
   echo   Note: the APK is signed with the TEST key, because signing\ is missing. Don't publish it.
+  if /i not "%~1"=="nopause" pause
+  exit /b 3
 )
 echo.
-pause
+if /i not "%~1"=="nopause" pause
 exit /b 0
 
 :fail
 echo.
 echo   Something went wrong; see above. Nothing in release\ was changed.
 echo.
-pause
+if /i not "%~1"=="nopause" pause
 exit /b 1
