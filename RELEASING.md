@@ -25,12 +25,12 @@ Releases live on GitHub under **Releases**, one per version tag (`v0.1.0`, `v0.2
    - gets the latest code from GitHub (the first time, it links the folder to GitHub; the signing key, builds
      and backups stay where they are),
    - stops if this version is already released or `CHANGELOG.md` has no section for it,
-   - builds both apps with `build-all.bat` (the Windows installer, then the signed APK) into `release\`,
+   - builds both apps with `build-all.bat` (the Windows installer, then the signed APK) into `release\<version>\`,
    - stops if the APK was signed with the test key,
    - shows what it's about to publish and asks, then creates the GitHub release `v<version>` with the three
      files and the changelog section as the notes.
 
-   `make-release.bat nobuild` skips the build and publishes what `build-all.bat` already put in `release\`.
+   `make-release.bat nobuild` skips the build and publishes what `build-all.bat` already put in `release\<version>\`.
 
    Needed once on the PC: Git and the GitHub CLI (`winget install Git.Git GitHub.cli`); the first run asks you to
    sign in to GitHub in the browser.
