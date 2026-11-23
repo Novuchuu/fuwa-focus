@@ -1,6 +1,6 @@
 /*
- * Experimental (Settings → Experimental → "Hold for a menu"); with it off, nothing here does anything and the
- * page behaves as before. Notes (`text: true`) keep their words selectable: on a computer a mouse hold selects
+ * The menu is experimental (Settings → Experimental → "Hold for a menu"). Holding and sliding to move a habit or
+ * notebook always works: with the menu off, a hold just lifts the thing (and buzzes) until the finger slides. Notes (`text: true`) keep their words selectable: on a computer a mouse hold selects
  * text, and right-click on selected words gives the usual menu; on a phone with "Select words in notes" on, a
  * press selects words instead of opening the menu.
  *
@@ -134,8 +134,19 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   /* Words that should stay selectable here: always with a mouse, and on a phone when that's switched on. */
   const selectable = (mouse: boolean) => !!o.text && (mouse || !onPhone() || S.labs.select);
 
+  /* The held thing, lifted (when no menu opens, this is the only sign the hold worked). */
+  const lift = (on: boolean) => node.classList.toggle('lifted', on);
+  /* The hold went through: the menu if it's switched on, else just the lift (sliding then moves it). */
+  function fire() {
+    timer = null;
+    fired = true;
+    tick();
+    if (enabled()) openMenu(node, o);
+    else lift(true);
+  }
+
   function down(e: PointerEvent) {
-    if (!enabled() || !e.isPrimary || e.button !== 0 || held.arranging) return;
+    if ((!enabled() && !o.drag) || !e.isPrimary || e.button !== 0 || held.arranging) return;
     if (selectable(e.pointerType === 'mouse')) return;
     fired = false;
     sx = lastX = e.clientX;
@@ -143,8 +154,6 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
     const pid = e.pointerId;
     clear();
     timer = setTimeout(() => {
-      timer = null;
-      fired = true;
       sx = lastX;
       sy = lastY;
       try {
@@ -152,8 +161,7 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
       } catch {
         /* the finger already lifted */
       }
-      tick();
-      openMenu(node, o);
+      fire();
     }, HOLD_MS);
   }
   /*
@@ -161,16 +169,11 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
    * Only starts when the pointer events haven't already.
    */
   function tStart(e: TouchEvent) {
-    if (!enabled() || held.arranging || timer || fired || e.touches.length !== 1 || selectable(false)) return;
+    if ((!enabled() && !o.drag) || held.arranging || timer || fired || e.touches.length !== 1 || selectable(false)) return;
     const t = e.touches[0];
     sx = lastX = t.clientX;
     sy = lastY = t.clientY;
-    timer = setTimeout(() => {
-      timer = null;
-      fired = true;
-      tick();
-      openMenu(node, o);
-    }, HOLD_MS);
+    timer = setTimeout(fire, HOLD_MS);
   }
   function tMove(e: TouchEvent) {
     const t = e.touches[0];
@@ -178,6 +181,7 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   }
   function tEnd() {
     if (dragging) return;
+    lift(false);
     clear();
     if (fired) swallowClick();
     fired = false;
@@ -196,12 +200,14 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
     }
   }
   function up() {
+    lift(false);
     clear();
     if (dragging) endDrag();
     if (fired) swallowClick();
     fired = false;
   }
   function cancel() {
+    lift(false);
     clear();
     if (dragging) cancelDrag();
     fired = false;
@@ -296,6 +302,7 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
   }
 
   function beginDrag(x: number, y: number) {
+    lift(false);
     /* Only one thing moves at a time: anything left mid-drag is put down first. */
     for (const el of document.querySelectorAll<HTMLElement>('.holdable.dragging')) {
       el.classList.remove('dragging');
@@ -401,7 +408,7 @@ export function hold(node: HTMLElement, opts: HoldOpts) {
     $effect(() => {
       showHandle(arranging());
       /* No text selection or browser long-press menu on held things, only while holding is switched on. */
-      node.classList.toggle('holdable', enabled() && !o.text);
+      node.classList.toggle('holdable', (enabled() || !!o.drag) && !o.text);
     });
   });
 

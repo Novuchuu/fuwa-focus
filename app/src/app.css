@@ -619,3 +619,4 @@ body.arrangingOn .app{padding-bottom:96px}
 .facePrevIn .stage{max-width:300px}
 .faceName{font-size:.85rem}
 @media (prefers-reduced-motion:reduce){.fWinRing circle.on{transition:none}}
+.holdable.lifted{transform:scale(1.02);box-shadow:0 8px 22px rgba(0,0,0,.16);border-radius:14px;transition:transform .12s,box-shadow .12s}
