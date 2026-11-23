@@ -7,8 +7,7 @@
    * once they feel right. Switching one off only hides it: nothing made with it is deleted.
    */
   const LABS = [
-    { key: 'chapters', name: 'Chapters', about: 'Split a habit into chapters, like Book 1 and Book 2. Shows on the habit page and as tabs in its notebook.' },
-    { key: 'merge', name: 'Merge notebooks', about: "Move all of one notebook's notes into another, as their own chapter or mixed in by date. One note can also be moved on its own." }
+    { key: 'chapters', name: 'Chapters', about: 'Split a habit into chapters, like Book 1 and Book 2. Shows on the habit page and as tabs in its notebook.' }
   ] as const;
   const SOON = [
     { name: 'Habit groups', about: 'Put habits together, like "Study", and see the group\'s week at a glance.' },

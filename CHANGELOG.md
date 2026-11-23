@@ -5,9 +5,15 @@ the newest release is at the top.
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-11-22
+## [0.3.1] - 2026-11-23
+
+### Added
+- Each device says when another paired device has a newer version ("Desktop has a newer version 0.3.2",
+  Update / Later), or an older one (OK). Every sync passes along the newest version any device has heard of, so
+  the news reaches all your devices. Later waits for an even newer one.
 
 ### Changed
+- Merging notebooks (and moving single notes) is no longer experimental: it's in for everyone.
 - Putting habits and notebooks in order: hold one until the menu opens, then keep holding and slide it where it
   goes. Or pick **Rearrange** in the menu: each gets a ≡ handle to drag (or arrow keys), and a Done bar.
 - The hold menu opens a little sooner (before Android's own long-press).
@@ -25,6 +31,7 @@ the newest release is at the top.
   window, letting go outside it, or pressing Esc now cancels the move and puts everything back.
 - Holding the same notebook a second time didn't open its menu.
 - The bottom of Settings always said "Fuwa Focus 0.1.0". It now shows the real version.
+- The warning about the two devices' clocks being apart (0.3.0) never showed.
 
 ## [0.3.0] - 2026-11-22
 

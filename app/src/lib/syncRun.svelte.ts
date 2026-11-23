@@ -75,6 +75,35 @@ export function versionState(p: SyncPeer, me = sync.me): 'update-me' | 'update-t
   return '';
 }
 
+/**
+ * The newest Fuwa Focus on any paired device (or one a paired device heard of), when it's newer than this one:
+ * which version, which device has it, and the paired PC that can send it to this phone (when there is one).
+ * `must`: this device can't sync with it until it updates.
+ */
+export function newestElsewhere(peers = sync.peers, me = sync.me): { version: string; by: string; from: SyncPeer | null; must: boolean } | null {
+  if (!me.version) return null;
+  let best: { version: string; by: string; from: SyncPeer | null; must: boolean } | null = null;
+  for (const p of peers) {
+    const seen: [string, string][] = [[p.version, p.name]];
+    if (p.best_v) seen.push([p.best_v, p.best_by || p.name]);
+    for (const [v, by] of seen) {
+      if (!v || !newerVersion(v, me.version)) continue;
+      if (!best || newerVersion(v, best.version)) best = { version: v, by, from: null, must: false };
+    }
+  }
+  if (!best) return null;
+  const b = best;
+  b.from = peers.find((p) => p.apk && p.version === b.version) ?? null;
+  b.must = peers.some((p) => versionState(p, me) === 'update-me');
+  return b;
+}
+
+/** A paired device with an older Fuwa Focus than this one (the oldest), or null. */
+export function olderElsewhere(peers = sync.peers, me = sync.me): SyncPeer | null {
+  if (!me.version) return null;
+  return peers.filter((p) => p.version && newerVersion(me.version, p.version)).sort((a, b) => (newerVersion(a.version, b.version) ? 1 : -1))[0] ?? null;
+}
+
 export interface CombineRow {
   name: string;
   mine: string;

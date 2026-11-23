@@ -2,7 +2,7 @@
   import { backStep } from '$lib/back.svelte';
   import '../app.css';
   import { onMount } from 'svelte';
-  import { S, storage, openStorage } from '$lib/store.svelte';
+  import { S, save, storage, openStorage } from '$lib/store.svelte';
   import { applySkin } from '$lib/appearance.svelte';
   import { startTicker, toggle, skip, T } from '$lib/timer.svelte';
   import { setReminder, keepOnTop, inApp, pcCloseToTray } from '$lib/native';
@@ -17,7 +17,7 @@
   import WhatsNew from '$lib/WhatsNew.svelte';
   import HoldMenu from '$lib/HoldMenu.svelte';
   import { NEWS_VERSION } from '$lib/whatsNew';
-  import { startSyncHost, autoSyncNow, startAutoSync, sync, versionState, updateFromPc } from '$lib/syncRun.svelte';
+  import { startSyncHost, autoSyncNow, startAutoSync, sync, updateFromPc, newestElsewhere, olderElsewhere } from '$lib/syncRun.svelte';
   import { homeTaps } from '$lib/nav.svelte';
   import { updateInfo, updateStart, onPhone } from '$lib/native';
   import { flushSave } from '$lib/store.svelte';
@@ -34,15 +34,35 @@
   let wide = $state(false);
   /* True when another window of the app is already running. Two clocks saving over each other would lose sessions, so this one stands down. */
   let other = $state(false);
-  /* PC: a paired phone has a newer data format, so this PC must update before they can sync again. */
-  const newerPhone = $derived(sync.peers.find((p) => versionState(p) === 'update-me'));
+  /*
+   * Versions across paired devices (a small mesh: each sync passes along the newest version heard of anywhere).
+   * A newer one: "Update" / "Later" (Later waits for an even newer one, or, when they can't sync until this device
+   * updates, for the next time the app opens). An older one elsewhere: "OK".
+   */
+  const offer = $derived(newestElsewhere());
+  const older = $derived(olderElsewhere());
   let later = $state(false);
+  const showNewer = $derived(!!offer && !later && (offer.must || S.updLater !== offer.version));
+  const showOlder = $derived(!!older && S.oldOk !== older.name + '|' + older.version);
+  function laterNewer() {
+    if (!offer) return;
+    if (offer.must) later = true;
+    else {
+      S.updLater = offer.version;
+      save();
+    }
+  }
+  function okOlder() {
+    if (!older) return;
+    S.oldOk = older.name + '|' + older.version;
+    save();
+  }
   /* "What's new": once per device, the first time the app opens after an update with notes (whatsNew.ts). */
   let newsClosed = $state(false);
   let ready = $state(false);
   let canUpdate = $state(false);
   $effect(() => {
-    if (newerPhone) updateInfo().then((u) => (canUpdate = !!u));
+    if (offer && !onPhone()) updateInfo().then((u) => (canUpdate = !!u));
   });
   async function updateNow() {
     flushSave();
@@ -224,22 +244,31 @@
         <!-- Petals have their own spot after the tabs. Big numbers are shortened (1.4k); the exact number is in the label. -->
         <button class="petals" type="button" title="{S.petals.toLocaleString()} petals, earned by focusing. Opens the Garden." aria-label="{S.petals.toLocaleString()} petals. Open the Garden" onclick={() => (tab = 'shop')}><NavIcon name="petal" /><span>{compact(S.petals)}</span></button>
       </header>
-      {#if newerPhone && !later}
-        {@const upd = sync.update?.id === newerPhone.id ? sync.update : null}
+      {#if offer && showNewer}
+        {@const upd = offer.from && sync.update?.id === offer.from.id ? sync.update : null}
         <div class="newer">
           <img src={face(S.look, 'open')} alt="" width="44" height="44" />
-          <p>
-            <b>{newerPhone.name} has a newer Fuwa Focus ({newerPhone.version})</b>
-            <small class="sub">
-              {#if upd?.step === 'copying'}Getting it from {newerPhone.name}{upd.total ? ` · ${Math.round((upd.got / upd.total) * 100)}%` : '…'}
-              {:else if upd?.msg}{upd.msg}
-              {:else}Update this {onPhone() ? 'phone' : 'PC'} to keep syncing with it.{/if}
-            </small>
-          </p>
-          {#if onPhone() && newerPhone.apk}
-            <button class="btn sm primary" type="button" disabled={!!sync.busy || upd?.step === 'copying'} onclick={() => updateFromPc(newerPhone.id)}>Update</button>
-          {:else if canUpdate}<button class="btn sm primary" type="button" onclick={updateNow}>Update now</button>{/if}
-          <button class="lnk" type="button" onclick={() => (later = true)}>Later</button>
+          <div class="nb">
+            <b>{offer.by} has a newer version {offer.version}</b>
+            {#if upd?.step === 'copying'}<small class="sub">Getting it{upd.total ? ` · ${Math.round((upd.got / upd.total) * 100)}%` : '…'}</small>
+            {:else if upd?.msg}<small class="sub">{upd.msg}</small>{/if}
+            <div class="nbBtns">
+              {#if onPhone() && offer.from}
+                <button class="btn sm primary" type="button" disabled={!!sync.busy || upd?.step === 'copying'} onclick={() => offer.from && updateFromPc(offer.from.id)}>Update</button>
+              {:else if !onPhone() && canUpdate}
+                <button class="btn sm primary" type="button" onclick={updateNow}>Update</button>
+              {/if}
+              <button class="btn sm" type="button" onclick={laterNewer}>Later</button>
+            </div>
+          </div>
+        </div>
+      {:else if older && showOlder}
+        <div class="newer">
+          <img src={face(S.look, 'open')} alt="" width="44" height="44" />
+          <div class="nb">
+            <b>{older.name} has an older version {older.version}</b>
+            <div class="nbBtns"><button class="btn sm" type="button" onclick={okOlder}>OK</button></div>
+          </div>
         </div>
       {/if}
       <div class="app">

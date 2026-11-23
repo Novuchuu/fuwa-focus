@@ -51,6 +51,8 @@ function defaults(): AppState {
     onTop: false,
     tray: true,
     news: '',
+    updLater: '',
+    oldOk: '',
     music: true,
     track: false,
     apps: {},
@@ -60,7 +62,7 @@ function defaults(): AppState {
     apart: {},
     dark: 'auto',
     skinDark: 'night',
-    labs: { chapters: false, merge: false },
+    labs: { chapters: false },
     lock: { on: true, chip: true, private: false },
     icon: ''
   };
@@ -474,6 +476,8 @@ export function sanitize(raw: unknown): AppState {
     onTop: bool(raw.onTop, false),
     tray: bool(raw.tray, true),
     news: typeof raw.news === 'string' && /^[0-9.]{1,16}$/.test(raw.news) ? raw.news : '',
+    updLater: typeof raw.updLater === 'string' && /^[0-9A-Za-z.-]{1,24}$/.test(raw.updLater) ? raw.updLater : '',
+    oldOk: str(raw.oldOk, 80),
     music: bool(raw.music, true),
     track: bool(raw.track, false),
     apps: appLog(raw.apps),
@@ -481,7 +485,7 @@ export function sanitize(raw: unknown): AppState {
     trash,
     moved,
     apart: cleanApart(raw.apart),
-    labs: { chapters: bool(labs.chapters, false), merge: bool(labs.merge, false) },
+    labs: { chapters: bool(labs.chapters, false) },
     lock: { on: bool(lock.on, true), chip: bool(lock.chip, true), private: bool(lock.private, false) },
     icon: ICONS.some((x) => x.id === raw.icon) ? (raw.icon as string) : ''
   };

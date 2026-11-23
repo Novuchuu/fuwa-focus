@@ -29,7 +29,7 @@
       { icon: '✎', label: 'Edit', run: () => open('edit') },
       { icon: '＋', label: 'Add to it', run: () => open('add') }
     ];
-    if (onmove && S.labs.merge) out.push({ icon: '⇄', label: 'Move to…', run: () => { menu = false; mode = 'move'; } });
+    if (onmove) out.push({ icon: '⇄', label: 'Move to…', run: () => { menu = false; mode = 'move'; } });
     out.push({ icon: '⧉', label: 'Copy text', run: () => void copyText(n.t).catch(() => {}) });
     out.push({ icon: '🗑', label: 'Delete', danger: true, run: () => { menu = false; mode = 'ask'; } });
     return out;
@@ -179,7 +179,7 @@
     <div class="row acts">
       <button type="button" class="btn sm" onclick={() => open('edit')}>Edit</button>
       <button type="button" class="btn sm" onclick={() => open('add')}>Add to it</button>
-      {#if onmove && S.labs.merge}<button type="button" class="btn sm" onclick={() => { menu = false; mode = 'move'; }}>Move to…</button>{/if}
+      {#if onmove}<button type="button" class="btn sm" onclick={() => { menu = false; mode = 'move'; }}>Move to…</button>{/if}
       <button type="button" class="btn sm" onclick={() => { menu = false; mode = 'ask'; }}>Delete</button>
     </div>
   {/if}

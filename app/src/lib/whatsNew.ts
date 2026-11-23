@@ -16,6 +16,8 @@ export const NEWS: { v: string; items: NewsItem[] }[] = [
       { icon: '↕', title: 'Move things around', text: 'Hold a habit or notebook until its menu pops up, then slide it where you want it. Or tap Rearrange.' },
       { icon: '👆', title: 'Holding works on phones', text: 'A hold opens the menu now, even with a wobbly thumb.' },
       { icon: '📱', title: 'The right device', text: 'The update banner names the device that needs updating, and the phone can update straight from the PC.' },
+      { icon: '🔔', title: 'Updates, everywhere', text: 'Each of your devices tells you when another one has a newer version.' },
+      { icon: '🔗', title: 'Merging for everyone', text: 'Moving and merging notebooks is out of Experimental now.' },
       { icon: '🟩', title: 'Tidy squares', text: 'The Grid view no longer cuts off its top row.' }
     ]
   },

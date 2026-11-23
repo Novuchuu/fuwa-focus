@@ -41,7 +41,7 @@ vi.mock('$lib/native', async (orig) => {
 
 const { S, sanitize } = await import('$lib/store.svelte');
 const { syncedPart } = await import('$lib/sync');
-const { syncWith, sync, newerVersion, versionState } = await import('$lib/syncRun.svelte');
+const { syncWith, sync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
   ({ id, name: id, goal: 3, color: 'sage', mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [], ...extra }) as Habit;
@@ -151,5 +151,26 @@ describe('versions', () => {
     await syncWith('abcd');
     expect(S.habits[0].hide).toBe(1700000000000);
     expect(JSON.parse(pc.sent[0]).habits[0].hide).toBe(1700000000000);
+  });
+});
+
+describe('versions across devices', () => {
+  const me = { version: '0.3.1', format: 3 };
+  const peer = (name: string, version: string, extra = {}) => ({ id: name, name, last: 0, version, format: 3, apk: false, ...extra });
+
+  it('offers the newest version on any device, and which PC can send it', () => {
+    const o = newestElsewhere([peer('Desktop', '0.3.2', { apk: true }), peer('Pixel', '0.3.1')], me);
+    expect(o).toMatchObject({ version: '0.3.2', by: 'Desktop', must: false });
+    expect(o?.from?.name).toBe('Desktop');
+  });
+
+  it('passes along a newer version a device only heard of (the mesh)', () => {
+    const o = newestElsewhere([peer('Desktop', '0.3.1', { apk: true, best_v: '0.4.0', best_by: 'Pixel 8' })], me);
+    expect(o).toMatchObject({ version: '0.4.0', by: 'Pixel 8', from: null });
+  });
+
+  it('says nothing when everyone is on the same version, and finds an older one', () => {
+    expect(newestElsewhere([peer('Desktop', '0.3.1')], me)).toBeNull();
+    expect(olderElsewhere([peer('Desktop', '0.3.1'), peer('Pixel', '0.3.0'), peer('Tab', '0.2.0')], me)?.name).toBe('Tab');
   });
 });

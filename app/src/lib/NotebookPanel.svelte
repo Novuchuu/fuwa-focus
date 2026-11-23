@@ -101,7 +101,7 @@
   function bookHold(bk: { b: string; name: string; n: number; arch: boolean }): HoldOpts {
     const items: HoldItem[] = [];
     if (bk.b) items.push({ icon: '👁', label: 'Hide from the shelf', run: () => setHidden(bk.b, true) });
-    if (S.labs.merge && bk.n) items.push({ icon: '⇄', label: 'Move all notes to…', run: () => (merging = bk.b) });
+    if (bk.n) items.push({ icon: '⇄', label: 'Move all notes to…', run: () => (merging = bk.b) });
     if (bk.n) items.push({ icon: '⤓', label: `Export ${bk.name}`, run: () => { openBook(bk.b); exportOpen = true; requestAnimationFrame(() => document.getElementById('nbExport')?.scrollIntoView({ block: 'center' })); } });
     return { label: bk.name, items: () => items, drag: bk.b && !bk.arch ? { group: 'books', id: bk.b, name: bk.name, move: (id, to) => moveTo(S.habits, id, to), done: save, order: () => idsOf(S.habits), setOrder: (ids) => putInOrder(S.habits, ids) } : undefined };
   }
@@ -299,7 +299,7 @@
       {#if bookMenu}
         <div class="bookMenu">
           {#if b}<button type="button" onclick={() => setHidden(b, !hidden)}><span aria-hidden="true">👁</span>{hidden ? 'Show on the shelf' : 'Hide from the shelf'}</button>{/if}
-          {#if S.labs.merge && parts.total}<button type="button" onclick={() => { bookMenu = false; merging = b; }}><span aria-hidden="true">⇄</span>Move all notes to…</button>{/if}
+          {#if parts.total}<button type="button" onclick={() => { bookMenu = false; merging = b; }}><span aria-hidden="true">⇄</span>Move all notes to…</button>{/if}
           {#if parts.all.length}<button type="button" onclick={() => { bookMenu = false; exportOpen = true; requestAnimationFrame(() => document.getElementById('nbExport')?.scrollIntoView({ block: 'center' })); }}><span aria-hidden="true">⤓</span>Export {bookName(b)}</button>{/if}
         </div>
       {/if}

@@ -564,3 +564,6 @@ input.switch:disabled{opacity:.5;cursor:default}
 .holdable.dragging .dragHandle{cursor:grabbing}
 /* While rearranging, the page leaves room at the bottom so nothing stays hidden under the Done bar. */
 body.arrangingOn .app{padding-bottom:96px}
+.newer .nb{flex:1;display:grid;gap:8px;min-width:0}
+.newer .nb b{overflow-wrap:anywhere}
+.newer .nbBtns{display:flex;gap:8px;flex-wrap:wrap}

@@ -154,6 +154,9 @@ export interface AppState {
   tray: boolean;
   /** The version whose "What's new" this device has shown (whatsNew.ts). '' before the first. */
   news: string;
+  /** This device: the newer version whose banner got "Later" (it comes back for an even newer one), and the older device and version whose banner got "OK" ("name|version"). */
+  updLater: string;
+  oldOk: string;
   /** Desktop app: show the music strip when another program is playing something. */
   music: boolean;
   /** Desktop app, off unless switched on: record which programs are in front during focus sessions. */
@@ -175,8 +178,8 @@ export interface AppState {
   /** Light or dark: follow the device, or always one. `skin` is the light theme, `skinDark` the dark one (built-in ids or a MyTheme id). */
   dark: 'auto' | 'light' | 'dark';
   skinDark: string;
-  /** Experimental features that are switched on. */
-  labs: { chapters: boolean; merge: boolean };
+  /** Experimental features that are switched on. (Merging notebooks and habits left the lab in 0.3.1.) */
+  labs: { chapters: boolean };
   /** Android: show the running timer on the lock screen, as a status-bar chip (Android 16), and whether to hide the habit's name there. */
   lock: { on: boolean; chip: boolean; private: boolean };
   /** Android: the app icon picked (icons.ts id), '' = the usual one. */

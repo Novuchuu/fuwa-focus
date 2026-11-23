@@ -156,6 +156,12 @@ pub struct Peer {
     /// so a clock that is off can put sessions on the wrong day; the app warns past a few minutes.
     #[serde(default)]
     pub skew: i64,
+    /// The newest app version it had heard of at the last sync, and which device has it ("" when none newer than its
+    /// own). Passed along at every sync, so all paired devices learn about a new version (a small mesh).
+    #[serde(default)]
+    pub best_v: String,
+    #[serde(default)]
+    pub best_by: String,
 }
 
 fn peers_path(dir: &Path) -> PathBuf {
@@ -225,14 +231,63 @@ fn their_skew(h: &Value) -> i64 {
     }
 }
 
-fn note_version(dir: &Path, id: &str, version: &str, format: u64, apk: bool, skew: i64) {
+/// Version strings compared as numbers ("0.10.0" is newer than "0.9.3").
+fn version_newer(a: &str, b: &str) -> bool {
+    let n = |s: &str| s.split(['.', '-']).map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let (a, b) = (n(a), n(b));
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
+fn clean_version(v: Option<&str>) -> Option<String> {
+    v.filter(|v| !v.is_empty() && v.len() <= 24 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
+        .map(str::to_string)
+}
+
+/// The newest version this device has heard of on any paired device (theirs, or one they heard of), and who has it,
+/// when it's newer than this app. Sent along at every sync.
+fn best_known(dir: &Path) -> Value {
+    let mut best: Option<(String, String)> = None;
+    for p in peers(dir) {
+        for (v, by) in [(p.version.clone(), p.name.clone()), (p.best_v.clone(), p.best_by.clone())] {
+            if v.is_empty() || !version_newer(&v, APP_VERSION) {
+                continue;
+            }
+            if best.as_ref().map_or(true, |(b, _)| version_newer(&v, b)) {
+                best = Some((v, by));
+            }
+        }
+    }
+    match best {
+        Some((v, by)) => json!({"v": v, "by": by}),
+        None => Value::Null,
+    }
+}
+
+/// The newest version the other device heard of, and who has it (cleaned like any name from outside).
+fn their_best(h: &Value) -> (String, String) {
+    let b = h.get("best");
+    match clean_version(b.and_then(|b| b.get("v")).and_then(Value::as_str)) {
+        Some(v) => (v, clean_name(b.and_then(|b| b.get("by")).and_then(Value::as_str), "another device")),
+        None => (String::new(), String::new()),
+    }
+}
+
+fn note_version(dir: &Path, id: &str, version: &str, format: u64, apk: bool, skew: i64, best: (String, String)) {
     let mut list = peers(dir);
     if let Some(p) = list.iter_mut().find(|p| p.id == id) {
-        if p.version != version || p.format != format || p.apk != apk || p.skew != skew {
+        if p.version != version || p.format != format || p.apk != apk || p.skew != skew || p.best_v != best.0 || p.best_by != best.1 {
             p.version = version.to_string();
             p.format = format;
             p.apk = apk;
             p.skew = skew;
+            p.best_v = best.0;
+            p.best_by = best.1;
             let _ = save_peers(dir, &list);
         }
     }
@@ -716,18 +771,18 @@ fn serve(st: &HostState, ui: &dyn Host, keys: &Keys, mut s: TcpStream) -> Res<()
 fn host_sync(st: &HostState, ui: &dyn Host, c: &mut Chan, id: &str) -> Res<usize> {
     let (h, _) = c.expect("hello")?;
     let (version, format) = their_version(&h);
-    note_version(&st.dir, id, &version, format, false, their_skew(&h));
+    note_version(&st.dir, id, &version, format, false, their_skew(&h), their_best(&h));
     let apk = ui.phone_app().is_some();
     if format != SYNC_FORMAT {
         // Different data formats: nothing is exchanged. Each side shows who needs to update.
-        c.send(&json!({"t": "version", "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk, "now": now_ms()}), &[])?;
+        c.send(&json!({"t": "version", "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk, "now": now_ms(), "best": best_known(&st.dir)}), &[])?;
         return Err("different version".into());
     }
     let Some(data) = ui.begin(id) else {
         c.send(&json!({"t": "busy"}), &[])?;
         return Err("busy".into());
     };
-    c.send(&json!({"t": "data", "base": base_fp(&st.dir, id), "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk, "now": now_ms()}), data.as_bytes())?;
+    c.send(&json!({"t": "data", "base": base_fp(&st.dir, id), "v": APP_VERSION, "f": SYNC_FORMAT, "apk": apk, "now": now_ms(), "best": best_known(&st.dir)}), data.as_bytes())?;
     let (h, merged) = c.recv()?;
     match h.get("t").and_then(Value::as_str) {
         Some("merged") => {}
@@ -901,14 +956,14 @@ fn reach(dir: &Path, keys: &Keys, peer_id: &str, mode: &[u8]) -> Res<(Peer, Chan
 
 pub fn open(dir: &Path, keys: &Keys, peer_id: &str) -> Res<(Session, Opened)> {
     let (peer, mut c, host) = reach(dir, keys, peer_id, b"SYNC")?;
-    c.send(&json!({"t": "hello", "v": APP_VERSION, "f": SYNC_FORMAT, "now": now_ms()}), &[])?;
+    c.send(&json!({"t": "hello", "v": APP_VERSION, "f": SYNC_FORMAT, "now": now_ms(), "best": best_known(dir)}), &[])?;
     // The PC saves first, which can take a moment.
     let (h, data) = c.recv()?;
     let t = h.get("t").and_then(Value::as_str);
     if t == Some("version") || t == Some("data") {
         let (version, format) = their_version(&h);
         let apk = h.get("apk").and_then(Value::as_bool).unwrap_or(false);
-        note_version(dir, &peer.id, &version, format, apk, their_skew(&h));
+        note_version(dir, &peer.id, &version, format, apk, their_skew(&h), their_best(&h));
         if format != SYNC_FORMAT {
             if t == Some("data") {
                 let _ = c.send(&json!({"t": "cancel"}), &[]);
@@ -1159,6 +1214,10 @@ mod tests {
         assert_eq!(clean_name(Some(&"x".repeat(99)), "PC").len(), 40);
         assert_eq!(their_skew(&json!({"now": now_ms() + 120_000})), 120);
         assert_eq!(their_skew(&json!({})), 0);
+        assert!(version_newer("0.10.0", "0.9.3") && !version_newer("0.3.1", "0.3.1") && version_newer("1.0.0", "0.99.0"));
+        assert_eq!(their_best(&json!({"best": {"v": "9.0.0", "by": "Pixel\u{202E} 8"}})), ("9.0.0".to_string(), "Pixel 8".to_string()));
+        assert_eq!(their_best(&json!({"best": {"v": "9.0.0; rm", "by": "x"}})), (String::new(), String::new()));
+        assert_eq!(their_best(&json!({"best": null})), (String::new(), String::new()));
         assert_eq!(their_version(&json!({"v": "1.0; rm -rf", "f": 3})), ("0.1.0".to_string(), 3));
         st.stop.store(true, Ordering::Relaxed);
     }

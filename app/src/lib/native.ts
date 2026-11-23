@@ -559,6 +559,9 @@ export interface SyncPeer {
   apk: boolean;
   /** Its clock against this device's at the last sync, in seconds (0 when unknown). */
   skew?: number;
+  /** The newest version it had heard of on another device, and which device has it ('' when none). */
+  best_v?: string;
+  best_by?: string;
 }
 /** What the PC shows while pairing: the QR code picture (SVG), the 6 digits and how long they work. */
 export interface PairOffer {
@@ -580,7 +583,10 @@ export async function syncPeers(): Promise<SyncPeer[]> {
       last: Number(p.last) || 0,
       version: /^[0-9A-Za-z.-]{1,24}$/.test(String(p.version ?? '')) ? String(p.version) : '',
       format: Number(p.format) || 0,
-      apk: p.apk === true
+      apk: p.apk === true,
+      skew: Number.isFinite(Number(p.skew)) ? Math.trunc(Number(p.skew)) : 0,
+      best_v: /^[0-9A-Za-z.-]{1,24}$/.test(String(p.best_v ?? '')) ? String(p.best_v) : '',
+      best_by: String(p.best_by ?? '').slice(0, 40)
     }));
   } catch {
     return [];
