@@ -258,7 +258,7 @@ input.minsIn{width:8.6em;flex:0 0 auto}
 .noteItem{border-top:1px solid var(--rule);padding:10px 0;font-size:.9rem}
 .noteItem small{color:var(--ink-soft);display:block}
 .undo{display:flex;gap:10px;align-items:center;min-height:2.2em;font-size:.88rem;color:var(--ink-soft)}
-.gridScroll{overflow-x:auto;padding-bottom:4px}
+.gridScroll{overflow-x:auto;padding:3px 3px 4px}
 .hgrid{display:grid;grid-template-rows:repeat(7,11px);grid-auto-flow:column;grid-auto-columns:11px;gap:3px;width:max-content}
 .hgrid i{border-radius:3px;background:var(--g0)}
 .hgrid i[data-l="1"]{background:var(--g1)}.hgrid i[data-l="2"]{background:var(--g2)}.hgrid i[data-l="3"]{background:var(--g3)}
@@ -558,3 +558,9 @@ input.switch:disabled{opacity:.5;cursor:default}
 .twins b{font-size:1rem}
 .twins .row{display:flex;gap:8px}
 .twins .row .btn{flex:1}
+/* Rearranging a list (hold → Rearrange): each item gets a ≡ handle; only the handle drags. */
+.holdable.arranging{position:relative;outline:1.5px dashed var(--rule);outline-offset:2px;border-radius:14px}
+.dragHandle{position:absolute;right:6px;top:50%;transform:translateY(-50%);z-index:3;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:12px;background:var(--card-solid);color:var(--ink);font-size:1.4rem;line-height:1;touch-action:none;cursor:grab;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.holdable.dragging .dragHandle{cursor:grabbing}
+/* While rearranging, the page leaves room at the bottom so nothing stays hidden under the Done bar. */
+body.arrangingOn .app{padding-bottom:96px}

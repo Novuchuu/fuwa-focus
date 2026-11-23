@@ -84,7 +84,7 @@
     ];
   }
   /* Holding and dragging a habit moves it in the list (and on the Notebook shelf, which follows this order). */
-  const holdFor = (h: Habit): HoldOpts => ({ label: h.name, items: () => itemsFor(h), drag: { group: 'habits', id: h.id, move: (id, to) => moveTo(S.habits, id, to), done: save } });
+  const holdFor = (h: Habit): HoldOpts => ({ label: h.name, items: () => itemsFor(h), drag: { group: 'habits', id: h.id, name: h.name, move: (id, to) => moveTo(S.habits, id, to), done: save } });
   $effect(() => {
     if (hx.editView) editing = true;
   });
@@ -140,16 +140,6 @@
   {:else}
   <div>
     <h2>Habits</h2>
-    <details class="how">
-      <summary>How this works</summary>
-      <p class="sub">
-        {#if S.view === 'cal'}
-          Tap a day to tick it. A ring means partway to the day's minutes.
-        {:else}
-          The last 17 weeks. Darker means more sessions.
-        {/if}
-      </p>
-    </details>
   </div>
 
   <div class="row">

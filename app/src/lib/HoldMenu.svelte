@@ -1,11 +1,16 @@
 <script lang="ts">
-  import { held, type HoldItem } from './hold.svelte';
+  import { held, stopArranging, type HoldItem } from './hold.svelte';
   import { backStep } from './back.svelte';
 
   /* The menu a hold opens (hold.svelte.ts): the held thing lifted above a dimmed screen, the menu right by it. */
   const m = $derived(held.menu);
   const close = () => (held.menu = null);
   backStep(() => !!held.menu, close);
+  /* Back also ends rearranging. */
+  backStep(() => !!held.arranging, stopArranging);
+  $effect(() => {
+    document.body.classList.toggle('arrangingOn', !!held.arranging);
+  });
 
   let menuEl = $state<HTMLElement>();
   const W = 260;
@@ -53,6 +58,13 @@
 
 <svelte:window onkeydown={key} onresize={close} />
 
+{#if held.arranging}
+  <div class="arrangeBar" role="status">
+    <span>Drag <b aria-hidden="true">≡</b> to change the order</span>
+    <button class="btn primary" type="button" onclick={stopArranging}>Done</button>
+  </div>
+{/if}
+
 {#if m}
   <div class="holdBack" role="presentation" onclick={close} oncontextmenu={(e) => { e.preventDefault(); close(); }}>
     <div class="ghostWrap" use:lift={m.ghost}></div>
@@ -72,6 +84,7 @@
   .holdMenu button:hover,.holdMenu button:focus-visible{background:var(--accent-soft);outline:none}
   .holdMenu button.danger{color:#c0392b}
   .hi{width:20px;text-align:center}
+  .arrangeBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:14px;padding:10px 10px 10px 18px;border-radius:999px;background:var(--card-solid);border:1px solid var(--rule);box-shadow:0 8px 24px rgba(0,0,0,.18);white-space:nowrap;animation:pop .15s ease-out}
   @keyframes fadeIn{from{opacity:0}}
   @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}}
   @media (prefers-reduced-motion:reduce){.holdBack,.holdMenu{animation:none}}

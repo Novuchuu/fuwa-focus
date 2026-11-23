@@ -11,6 +11,15 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.3.1',
+    items: [
+      { icon: '↕', title: 'Rearrange, the easy way', text: 'Hold a habit or notebook, tap Rearrange, then drag the ≡ handles. Tap Done when it looks right.' },
+      { icon: '👆', title: 'Holding works on phones', text: 'A hold opens the menu now, instead of trying to drag.' },
+      { icon: '📱', title: 'The right device', text: 'The update banner names the device that needs updating, and the phone can update straight from the PC.' },
+      { icon: '🟩', title: 'Tidy squares', text: 'The Grid view no longer cuts off its top row.' }
+    ]
+  },
+  {
     v: '0.3.0',
     items: [
       { icon: '🔗', title: 'Merge habits', text: 'Two habits that are really one, like Study and School? Merge them and keep every day, minute and note.' },

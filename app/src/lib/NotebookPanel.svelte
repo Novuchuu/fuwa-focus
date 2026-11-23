@@ -103,7 +103,7 @@
     if (bk.b) items.push({ icon: '👁', label: 'Hide from the shelf', run: () => setHidden(bk.b, true) });
     if (S.labs.merge && bk.n) items.push({ icon: '⇄', label: 'Move all notes to…', run: () => (merging = bk.b) });
     if (bk.n) items.push({ icon: '⤓', label: `Export ${bk.name}`, run: () => { openBook(bk.b); exportOpen = true; requestAnimationFrame(() => document.getElementById('nbExport')?.scrollIntoView({ block: 'center' })); } });
-    return { label: bk.name, items: () => items, drag: bk.b && !bk.arch ? { group: 'books', id: bk.b, move: (id, to) => moveTo(S.habits, id, to), done: save } : undefined };
+    return { label: bk.name, items: () => items, drag: bk.b && !bk.arch ? { group: 'books', id: bk.b, name: bk.name, move: (id, to) => moveTo(S.habits, id, to), done: save } : undefined };
   }
   /* Tapping Notebook at the top while already in it comes back here. */
   let taps = homeTaps.notebook;
