@@ -12,6 +12,8 @@ the newest release is at the top.
   goes. Or pick **Rearrange** in the menu: each gets a ≡ handle to drag (or arrow keys), and a Done bar.
 - The hold menu opens a little sooner (before Android's own long-press).
 - "How this works" is gone from Edit habits.
+- The ✎ by the Timer's length turns the big number into a box with the number pad up: type the minutes, Enter.
+- Android builds are for 64-bit phones only: about four times faster to build, and a much smaller download.
 
 ### Fixed
 - On phones, holding a habit or notebook could start a drag instead of opening the menu: a drag now only starts
