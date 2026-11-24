@@ -1,6 +1,6 @@
 [package]
 name = "fuwa-focus"
-version = "0.4.1"
+version = "0.4.2"
 description = "A soft, floral focus timer and habit tracker"
 authors = ["you"]
 edition = "2024"

@@ -5,6 +5,8 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-24
+
 ### Fixed
 - Opening the app no longer flickers. On Android the opening screen stays up until the timer is ready, then goes
   straight to it: no black screen, no empty page, no 25:00 for a moment and no ring sweeping round as it opens.
@@ -164,6 +166,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.4.2]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.2
 [0.4.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.3.0
