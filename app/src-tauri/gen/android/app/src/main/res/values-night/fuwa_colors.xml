@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's page colour (dark), as in app.css. -->
+    <color name="fuwa_page">#FF15171B</color>
+</resources>

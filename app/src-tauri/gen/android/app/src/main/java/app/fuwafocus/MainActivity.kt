@@ -9,7 +9,10 @@ import androidx.activity.enableEdgeToEdge
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    // Fuwa Focus: keep the opening screen up until the app's first picture is ready (Launch.kt).
+    Launch.starting()
     super.onCreate(savedInstanceState)
+    Launch.hold(this)
     // Fuwa Focus: opened from a home-screen widget (WidgetActions.kt) or the PC's pairing QR code (PairLinks.kt).
     WidgetActions.take(intent)
     PairLinks.take(intent)
@@ -46,5 +49,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(PairLinks.Bridge(), "FuwaPair")
     // "Update from the PC" (UpdateInstaller.kt): hands a copied update to Android's installer.
     webView.addJavascriptInterface(UpdateInstaller.Bridge(this), "FuwaUpdate")
+    // The page's first picture is ready, so the opening screen can go (Launch.kt).
+    webView.addJavascriptInterface(Launch.Bridge(this), "FuwaLaunch")
   }
 }

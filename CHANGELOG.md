@@ -5,6 +5,15 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+### Fixed
+- Opening the app no longer flickers. On Android the opening screen stays up until the timer is ready, then goes
+  straight to it: no black screen, no empty page, no 25:00 for a moment and no ring sweeping round as it opens.
+  The opening screen and the space behind the app now use the app's own background colour.
+
+### Changed
+- The app opens faster: only the tab on screen is built at first, the others a moment later, and it no longer
+  waits to check the free space on the phone before showing anything.
+
 ## [0.4.1] - 2026-11-23
 
 ### Added

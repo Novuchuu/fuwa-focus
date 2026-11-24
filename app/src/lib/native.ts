@@ -757,3 +757,22 @@ export async function openLink(url: string): Promise<void> {
   }
   window.open(url, '_blank', 'noopener,noreferrer');
 }
+
+/**
+ * The first picture is ready: let Android's opening screen go (Launch.kt keeps it up until now, so opening goes
+ * straight from it to the app, with no empty screen between). Waits for the pictures on screen to be decoded so
+ * the companion doesn't pop in a moment late, but never more than a short while.
+ */
+export async function appDrawn(root: Element | null): Promise<void> {
+  const pics = root ? [...root.querySelectorAll('img')].filter((i) => i.getAttribute('src')) : [];
+  await Promise.race([
+    Promise.all(pics.map((i) => i.decode().catch(() => undefined))),
+    new Promise((r) => setTimeout(r, 300))
+  ]);
+  const native = (globalThis as unknown as { FuwaLaunch?: { drawn(): void } }).FuwaLaunch;
+  try {
+    native?.drawn();
+  } catch {
+    /* an older app shell: its opening screen goes by itself */
+  }
+}

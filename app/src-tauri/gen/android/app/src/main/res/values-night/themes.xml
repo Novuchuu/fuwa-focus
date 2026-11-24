@@ -1,6 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.fuwa_focus" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- Fuwa Focus: the app's own page colour behind the web view, so opening never flashes black or white. -->
+        <item name="android:windowBackground">@color/fuwa_page</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/fuwa_page</item>
     </style>
 </resources>

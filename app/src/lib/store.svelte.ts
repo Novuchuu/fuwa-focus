@@ -605,8 +605,16 @@ export async function openStorage(): Promise<void> {
   try {
     const text = await loadStateFile();
     toFile = true;
-    storage.room = await storageRoom();
-    storage.low = lowOnRoom(storage.room, text?.length ?? 0);
+    /* How much room is left only matters for a warning, so the app doesn't wait for it to open. */
+    const size = text?.length ?? 0;
+    storageRoom()
+      .then((room) => {
+        storage.room = room;
+        storage.low = lowOnRoom(room, size);
+      })
+      .catch(() => {
+        storage.low = lowOnRoom(null, size);
+      });
     if (text !== null) Object.assign(S, sanitize(JSON.parse(text)));
     else if ((await saveStateFile(JSON.stringify(S))).ok) {
       try {

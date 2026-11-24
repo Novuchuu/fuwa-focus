@@ -331,13 +331,22 @@ function step(): void {
 }
 
 /** Start the clock loop and the tilt sensor, and pick up a session saved before the app closed. Call once on mount; returns the cleanup. */
-export function startTicker(): () => void {
+/**
+ * Put the clock back where it was saved (S.run). Called as soon as the saved data is in, before anything is
+ * drawn, so the first picture is already the right one (not the default 25:00 for a moment).
+ */
+export function restoreRun(): void {
   T.mode = S.run.mode;
   T.up = !!S.run.up && S.style !== 'pomodoro';
   T.left = Math.min(S.run.left, total());
   T.running = S.run.running;
   endAt = S.run.running ? S.run.endAt : null;
   T.began = endAt !== null;
+}
+
+/** Starts the clock ticking, first putting it back where it was saved (the page has done that already, so it passes false). */
+export function startTicker(restore = true): () => void {
+  if (restore) restoreRun();
   tick();
   const id = setInterval(tick, 250);
   const onTilt = (e: DeviceOrientationEvent) => {

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { backStep } from '$lib/back.svelte';
   import '../app.css';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { S, save, storage, openStorage } from '$lib/store.svelte';
   import { applySkin } from '$lib/appearance.svelte';
-  import { startTicker, toggle, skip, T } from '$lib/timer.svelte';
+  import { startTicker, restoreRun, toggle, skip, T } from '$lib/timer.svelte';
   import { setReminder, keepOnTop, inApp, pcCloseToTray } from '$lib/native';
   import TimerPanel from '$lib/TimerPanel.svelte';
   import HabitsPanel from '$lib/HabitsPanel.svelte';
@@ -19,7 +19,7 @@
   import { NEWS_VERSION } from '$lib/whatsNew';
   import { startSyncHost, autoSyncNow, startAutoSync, sync, updateFromPc, newestElsewhere, olderElsewhere } from '$lib/syncRun.svelte';
   import { homeTaps } from '$lib/nav.svelte';
-  import { updateInfo, updateStart, onPhone } from '$lib/native';
+  import { updateInfo, updateStart, onPhone, appDrawn } from '$lib/native';
   import { flushSave } from '$lib/store.svelte';
   import { compact } from '$lib/fmt';
   import Onboarding from '$lib/Onboarding.svelte';
@@ -60,6 +60,14 @@
   /* "What's new": once per device, the first time the app opens after an update with notes (whatsNew.ts). */
   let newsClosed = $state(false);
   let ready = $state(false);
+  /* True once the saved data is in and the clock is put back: nothing is drawn before, so the first picture is the right one. */
+  let booted = $state(false);
+  /*
+   * Opening fast: at first only the tab on screen is built. The other tabs are built a moment later, once the
+   * first picture is up (or straight away when someone opens one before that).
+   */
+  let rest = $state(false);
+  const onScreen = (id: Tab): boolean => rest || tab === id || (wide && id === 'habits' && tab === 'timer');
   let canUpdate = $state(false);
   $effect(() => {
     if (offer && !onPhone()) updateInfo().then((u) => (canUpdate = !!u));
@@ -126,6 +134,18 @@
     const sync = () => (wide = mq.matches);
     sync();
     mq.addEventListener('change', sync);
+    restoreRun();
+    booted = true;
+    let gone = false;
+    let idle = 0;
+    /* Once the first picture is drawn, Android's opening screen can go (native.ts appDrawn), then the other tabs are built. */
+    tick()
+      .then(() => appDrawn(document.querySelector('.root')))
+      .then(() => {
+        if (gone) return;
+        const later = () => (rest = true);
+        idle = 'requestIdleCallback' in window ? requestIdleCallback(later, { timeout: 800 }) : (setTimeout(later, 200) as unknown as number);
+      });
     /* In a plain browser, ask whether the app is already open in another tab: a running copy answers at once, silence
        means this is the only one. The app itself never runs twice (on the PC a second start just brings this window
        forward), so there is nothing to ask there. */
@@ -143,7 +163,7 @@
       if (other) return;
       started = true;
       ready = true;
-      stop = startTicker();
+      stop = startTicker(false);
       /* Re-arm the daily reminder on every launch, in case Android dropped it. */
       if (S.remind.on) setReminder(true, S.remind.time);
       if (S.onTop) keepOnTop(true);
@@ -165,6 +185,9 @@
     document.addEventListener('visibilitychange', onShow);
     window.addEventListener('focus', onShow);
     return () => {
+      gone = true;
+      if ('cancelIdleCallback' in window) cancelIdleCallback(idle);
+      clearTimeout(idle);
       document.removeEventListener('visibilitychange', onShow);
       window.removeEventListener('focus', onShow);
       mq.removeEventListener('change', sync);
@@ -223,7 +246,7 @@
         <button type="button" class="linkBtn" onclick={() => (storage.lowSeen = true)}>Okay</button>
       </div>
     {/if}
-    {#if !storage.ready}
+    {#if !booted}
       <!-- Reading the saved data takes a moment on start; nothing is shown until it's in. -->
     {:else if other}
       <div class="welcome">
@@ -272,11 +295,11 @@
         </div>
       {/if}
       <div class="app">
-        <TimerPanel />
-        <HabitsPanel ontimer={() => (tab = 'timer')} />
-        <NotebookPanel />
-        <GardenPanel />
-        <SettingsPanel ongarden={() => { tab = 'shop'; setTimeout(() => document.getElementById('gThemes')?.scrollIntoView({ block: 'start' }), 60); }} />
+        {#if onScreen('timer')}<TimerPanel />{/if}
+        {#if onScreen('habits')}<HabitsPanel ontimer={() => (tab = 'timer')} />{/if}
+        {#if onScreen('notebook')}<NotebookPanel />{/if}
+        {#if onScreen('shop')}<GardenPanel />{/if}
+        {#if onScreen('settings')}<SettingsPanel ongarden={() => { tab = 'shop'; setTimeout(() => document.getElementById('gThemes')?.scrollIntoView({ block: 'start' }), 60); }} />{/if}
       </div>
       <SyncSheets bind:link={pairLink} />
       <HoldMenu />
