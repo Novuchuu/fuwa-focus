@@ -5,6 +5,8 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-26
+
 ### Fixed
 - Editing a line higher up in a note no longer throws the cursor to the last line (in the full-page editor and
   when writing a new note from the Notebook). The box's "focus when it opens" was running again on every keystroke.
@@ -190,6 +192,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.5.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.5.0
 [0.4.2]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.2
 [0.4.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.0

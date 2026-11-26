@@ -11,6 +11,15 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.5.0',
+    items: [
+      { icon: '📱', title: 'Phone to phone', text: 'Two phones can pair and sync now: Settings → Sync → Show a code.' },
+      { icon: '🔄', title: 'See what synced', text: 'A card drops down from the top when a sync brings something.' },
+      { icon: '🖼', title: 'Paste pictures', text: 'Paste a photo straight into a note.' },
+      { icon: '🩹', title: 'Notes come back', text: "If the app closes while you're writing, your note is still there when you return." }
+    ]
+  },
+  {
     v: '0.4.1',
     items: [
       { icon: '📅', title: 'Three new Timer looks', text: 'A flip calendar, a bookmark ribbon and a round window. See them all in Settings → Timer look.' },
