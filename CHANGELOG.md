@@ -29,6 +29,7 @@ the newest release is at the top.
   Paired devices show 📱 or 🖥 for what they are. Phones answer sync while the app is open, so every device syncs
   with whichever others are on the Wi-Fi, and changes travel across all of them like a mesh. A sync that runs
   into another one already going is turned away and tried again later.
+- **Scan a code** next to Show a code on a phone opens the camera to scan another device's pairing code.
 - Less explaining text on the phone's pairing screens and in "Pair with …?".
 
 ## [0.4.2] - 2026-11-24

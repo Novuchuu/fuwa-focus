@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { onDesktopApp, syncForget, syncOffer, syncOfferCancel, syncPair, type PairOffer } from './native';
+  import { onDesktopApp, syncForget, syncOffer, syncOfferCancel, syncPair, openCamera, type PairOffer } from './native';
   import { sync, refreshPeers, syncWith, autoSync, setAutoSync, versionState, updateFromPc } from './syncRun.svelte';
   import { S } from './store.svelte';
   import { face } from './mine.svelte';
@@ -90,6 +90,12 @@
     if (justPaired) offer = null;
   });
   onDestroy(() => offer && syncOfferCancel());
+
+  /* Phone: "Scan a code" opens the camera app; the code's link brings the app back with "Pair with …?". */
+  function scan() {
+    msg = '';
+    if (!openCamera()) msg = "Couldn't open the camera. Scan the code with your camera app.";
+  }
 
   /* Phone: the 6 digits typed in. */
   let code = $state('');
@@ -196,7 +202,10 @@
     </div>
     <div class="set">
       <h3>Pair a device</h3>
-      <button class="btn primary" type="button" onclick={startPairing}>Show a code</button>
+      <div class="row">
+        <button class="btn primary" type="button" onclick={startPairing}>Show a code</button>
+        <button class="btn" type="button" onclick={scan}>Scan a code</button>
+      </div>
       {#if offerMsg}<p class="sub msg">{offerMsg}</p>{/if}
       <hr class="split" />
       <form class="row" onsubmit={(e) => { e.preventDefault(); if (code.length === 6) pairCode(); }}>

@@ -64,7 +64,7 @@ class MainActivity : TauriActivity() {
     // Keep the screen on while a session runs (ScreenAwake.kt).
     webView.addJavascriptInterface(ScreenAwake.Bridge(this), "FuwaScreen")
     // A scanned pairing link from the PC (PairLinks.kt).
-    webView.addJavascriptInterface(PairLinks.Bridge(), "FuwaPair")
+    webView.addJavascriptInterface(PairLinks.Bridge(this), "FuwaPair")
     // "Update from the PC" (UpdateInstaller.kt): hands a copied update to Android's installer.
     webView.addJavascriptInterface(UpdateInstaller.Bridge(this), "FuwaUpdate")
     // The page's first picture is ready, so the opening screen can go (Launch.kt).

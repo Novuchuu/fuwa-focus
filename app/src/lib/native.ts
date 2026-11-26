@@ -756,6 +756,18 @@ export function takePairLink(): string | null {
   }
 }
 
+/** Phone: "Scan a code" opens the phone's camera app (PairLinks.kt). Pointed at another device's pairing code,
+ *  it opens the link, which brings the app back with "Pair with …?". False when there's no camera app to open. */
+export function openCamera(): boolean {
+  const b = (globalThis as unknown as { FuwaPair?: { openCamera?(): boolean } }).FuwaPair;
+  if (!b || typeof b.openCamera !== 'function') return false;
+  try {
+    return b.openCamera() === true;
+  } catch {
+    return false;
+  }
+}
+
 /** A name for this phone, shown on the PC ("Pair with Pixel 8?"). */
 export function deviceName(): string {
   const m = /Android [\d.]+; ([^;)]+)/.exec(navigator.userAgent);
