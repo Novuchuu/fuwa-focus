@@ -337,3 +337,57 @@ export function merge(base: SyncData | null, mine: SyncData, theirs: SyncData, c
   );
   return out;
 }
+
+/* ---------- what a sync brought ---------- */
+
+/** What changed here in a sync, for the line that drops down from the top ("3 notes · 2 sessions from Pixel"). */
+export interface Came {
+  notes: number;
+  sessions: number;
+  habits: number;
+  /** Notes and habits that were already here but changed on the other device. */
+  changed: number;
+  /** Companions, sounds and themes. */
+  extras: number;
+}
+
+/** Compare this device's synced data before and after a sync. Only what's new or different here counts. */
+export function whatCame(before: SyncData, after: SyncData): Came {
+  const byId = <T extends { id: string }>(xs: T[]) => new Map(xs.map((x) => [x.id, stable(x)]));
+  const count = <T extends { id: string }>(was: T[], now: T[]) => {
+    const old = byId(was);
+    let added = 0;
+    let changed = 0;
+    for (const x of now) {
+      const o = old.get(x.id);
+      if (o === undefined) added++;
+      else if (o !== stable(x)) changed++;
+    }
+    return { added, changed };
+  };
+  const notes = count(before.notes, after.notes);
+  const habits = count(before.habits, after.habits);
+  const sessions = count(before.sessions, after.sessions);
+  const m = (d: SyncData) => [...d.mine.companions, ...d.mine.sounds, ...d.mine.themes];
+  return {
+    notes: notes.added,
+    sessions: sessions.added,
+    habits: habits.added,
+    changed: notes.changed + habits.changed,
+    extras: count(m(before), m(after)).added
+  };
+}
+
+/** "3 notes · 2 sessions · 1 habit". Empty when nothing came. */
+export function cameText(c: Came): string {
+  const part = (n: number, one: string, many = one + 's') => (n ? `${n} ${n === 1 ? one : many}` : '');
+  return [
+    part(c.notes, 'note'),
+    part(c.sessions, 'session'),
+    part(c.habits, 'habit'),
+    part(c.changed, 'change'),
+    part(c.extras, 'companion or sound', 'companions and sounds')
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}

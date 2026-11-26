@@ -14,8 +14,9 @@
     placeholder = '',
     max = 10_000,
     minHeight = 96,
-    onfocus
-  }: { value?: string; label: string; placeholder?: string; max?: number; minHeight?: number; onfocus?: () => void } = $props();
+    onfocus,
+    onfiles
+  }: { value?: string; label: string; placeholder?: string; max?: number; minHeight?: number; onfocus?: () => void; onfiles?: (files: File[]) => void } = $props();
 
   let el = $state<HTMLDivElement>();
   let composing = false;
@@ -161,6 +162,15 @@
   /* ---------- typing ---------- */
 
   function beforeinput(e: InputEvent) {
+    if ((e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop' || e.inputType === 'insertReplacementText') && e.dataTransfer && onfiles) {
+      /* A keyboard inserting a picture (e.g. from its clipboard) rather than a real paste event. */
+      const files = pastedFiles(e.dataTransfer);
+      if (files.length) {
+        e.preventDefault();
+        onfiles(files);
+        return;
+      }
+    }
     if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
       e.preventDefault();
       insert('\n');
@@ -183,10 +193,32 @@
       wrap(e.key === 'b' ? '**' : '*');
     }
   }
+  /** Photos and videos in what was pasted (a copied picture, or files copied in a file manager). */
+  function pastedFiles(d: DataTransfer | null): File[] {
+    if (!d) return [];
+    const out: File[] = [];
+    for (const it of Array.from(d.items ?? [])) {
+      if (it.kind !== 'file' || !/^(image|video)\//.test(it.type)) continue;
+      const f = it.getAsFile();
+      if (f) out.push(f);
+    }
+    if (!out.length) for (const f of Array.from(d.files ?? [])) if (/^(image|video)\//.test(f.type)) out.push(f);
+    return out;
+  }
   function paste(e: ClipboardEvent) {
     e.preventDefault();
+    const files = onfiles ? pastedFiles(e.clipboardData) : [];
+    if (files.length) onfiles?.(files);
     const t = e.clipboardData?.getData('text/plain') ?? '';
-    if (t) insert(t.replace(/\r\n?/g, '\n'));
+    /* A copied picture often comes with its address as text: the picture is what was meant. */
+    if (t && !(files.length && /^\s*(https?:|file:|content:)\S*\s*$/i.test(t))) insert(t.replace(/\r\n?/g, '\n'));
+  }
+  /* Some phone keyboards (Gboard's clipboard and stickers) put a picture in this way instead of a paste. */
+  function dropped(e: DragEvent) {
+    const files = onfiles ? pastedFiles(e.dataTransfer) : [];
+    if (!files.length) return;
+    e.preventDefault();
+    onfiles?.(files);
   }
 
   onMount(() => draw());
@@ -211,6 +243,8 @@
     oninput={sync}
     onkeydown={keydown}
     onpaste={paste}
+    ondrop={dropped}
+    ondragover={(e) => onfiles && e.dataTransfer?.types.includes('Files') && e.preventDefault()}
     oncompositionstart={() => (composing = true)}
     oncompositionend={() => {
       composing = false;

@@ -53,6 +53,35 @@ pub fn write(dir: &Path, data: &str) -> Result<(), String> {
     std::fs::rename(&tmp, &now).map_err(|e| e.to_string())
 }
 
+/// A small file of its own next to the saved data (the notes being written: draft.json). Written the same
+/// careful way: a temporary copy first, then put in place, so a crash mid-write leaves the last good one.
+pub const DRAFT: &str = "draft.json";
+const DRAFT_MAX: usize = 2_000_000;
+
+pub fn read_small(dir: &Path, name: &str) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(dir.join(name)) {
+        Ok(text) if !text.trim().is_empty() && text.len() <= DRAFT_MAX => Ok(Some(text)),
+        Ok(_) => Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn write_small(dir: &Path, name: &str, data: &str) -> Result<(), String> {
+    if data.len() > DRAFT_MAX {
+        return Err("far too much".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("{name}.tmp"));
+    {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&tmp, dir.join(name)).map_err(|e| e.to_string())
+}
+
 /// Free space left where the data lives, in bytes, or None if this device won't say. Used to warn well
 /// before saving could fail. Android and other Unix systems ask statvfs; Windows asks GetDiskFreeSpaceExW.
 #[cfg(unix)]

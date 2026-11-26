@@ -11,6 +11,8 @@
   let { link = $bindable('') }: { link?: string } = $props();
 
   let pcName = $state('');
+  /** The code came from another phone rather than a PC. */
+  let fromPhone = $state(false);
   let step = $state<'ask' | 'wait' | 'done' | 'fail'>('ask');
   let msg = $state('');
 
@@ -19,7 +21,10 @@
     step = 'ask';
     msg = '';
     syncReadLink(link).then((r) => {
-      if (r) pcName = r.name;
+      if (r) {
+        pcName = r.name;
+        fromPhone = r.kind === 'phone';
+      }
       else link = '';
     });
   });
@@ -94,7 +99,6 @@
     <div class="eSheet sy" role="alertdialog" aria-modal="true" aria-labelledby="syAsk">
       <span class="ic" aria-hidden="true">📱</span>
       <b id="syAsk">Pair with {sync.ask.name}?</b>
-      <p class="sub">It will sync your habits, notes and companions with this PC.</p>
       <div class="row">
         <button class="btn sm" type="button" onclick={() => answerPair(false)}>Not this one</button>
         <button class="btn" type="button" onclick={() => answerPair(true)}>Pair</button>
@@ -106,7 +110,7 @@
 {#if link && pcName}
   <div class="eSheetBack" role="presentation" onclick={(e) => e.target === e.currentTarget && step !== 'wait' && close()}>
     <div class="eSheet sy" role="dialog" aria-modal="true" aria-labelledby="syLink">
-      <span class="ic" aria-hidden="true">🖥</span>
+      <span class="ic" aria-hidden="true">{fromPhone ? '📱' : '🖥'}</span>
       {#if step === 'ask'}
         <b id="syLink">Pair with {pcName}?</b>
         <div class="row">
@@ -115,7 +119,7 @@
         </div>
       {:else if step === 'wait'}
         <b id="syLink">Connecting to {pcName}</b>
-        <p class="sub">Press <b>Pair</b> on your PC.</p>
+        <p class="sub">Press <b>Pair</b> on {pcName}.</p>
       {:else if step === 'done'}
         <b id="syLink">Paired!</b>
         <p class="sub">They sync whenever both are open on this Wi-Fi.</p>

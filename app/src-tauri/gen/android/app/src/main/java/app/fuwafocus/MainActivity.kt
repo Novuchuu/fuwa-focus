@@ -1,12 +1,29 @@
 package app.fuwafocus
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 
 class MainActivity : TauriActivity() {
+  // Sync: many phones drop broadcasts on the Wi-Fi unless an app asks for them. While the app is open it does,
+  // so other devices can find this phone (phone-to-phone sync); let go as soon as it's in the background.
+  private var wifiLock: WifiManager.MulticastLock? = null
+
+  override fun onResume() {
+    super.onResume()
+    try {
+      val lock = wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+        .createMulticastLock("fuwa-sync").also { it.setReferenceCounted(false); wifiLock = it }
+      lock.acquire()
+    } catch (_: Exception) {
+      // No Wi-Fi here: sync just won't find anything.
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     // Fuwa Focus: keep the opening screen up until the app's first picture is ready (Launch.kt).
@@ -29,6 +46,7 @@ class MainActivity : TauriActivity() {
   // Fuwa Focus: redraw the home-screen widgets whenever the app goes to the background.
   override fun onPause() {
     super.onPause()
+    try { wifiLock?.release() } catch (_: Exception) {}
     FocusWidget.refresh(this)
     FuwaWidgets.refreshAll(this)
   }

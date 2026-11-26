@@ -3,6 +3,7 @@
   import '../app.css';
   import { onMount, tick } from 'svelte';
   import { S, save, storage, openStorage } from '$lib/store.svelte';
+  import { loadDrafts } from '$lib/drafts.svelte';
   import { applySkin } from '$lib/appearance.svelte';
   import { startTicker, restoreRun, toggle, skip, T } from '$lib/timer.svelte';
   import { setReminder, keepOnTop, inApp, pcCloseToTray } from '$lib/native';
@@ -14,6 +15,7 @@
   import NavIcon from '$lib/NavIcon.svelte';
   import { takeWidgetAction, takePairLink } from '$lib/native';
   import SyncSheets from '$lib/SyncSheets.svelte';
+  import SyncToast from '$lib/SyncToast.svelte';
   import WhatsNew from '$lib/WhatsNew.svelte';
   import HoldMenu from '$lib/HoldMenu.svelte';
   import { NEWS_VERSION } from '$lib/whatsNew';
@@ -128,8 +130,9 @@
   });
 
   function boot(): () => void {
-    /* Pictures and sounds people added are read in from the device's storage. */
-    loadMine();
+    /* Pictures and sounds people added are read in from the device's storage. Notes being written come back
+       first (drafts.svelte.ts), so their photos aren't tidied away as unused. */
+    loadDrafts().then(loadMine);
     const mq = matchMedia('(min-width: 880px)');
     const sync = () => (wide = mq.matches);
     sync();
@@ -302,6 +305,7 @@
         {#if onScreen('settings')}<SettingsPanel ongarden={() => { tab = 'shop'; setTimeout(() => document.getElementById('gThemes')?.scrollIntoView({ block: 'start' }), 60); }} />{/if}
       </div>
       <SyncSheets bind:link={pairLink} />
+      <SyncToast />
       <HoldMenu />
       {#if ready && S.news !== NEWS_VERSION && !newsClosed && !pairLink}<WhatsNew onclose={() => (newsClosed = true)} />{/if}
     {/if}

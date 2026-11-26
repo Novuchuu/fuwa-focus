@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { hold, type HoldItem } from './hold.svelte';
+  import { drafts, draftFor, keepDraft } from './drafts.svelte';
   import { copyText, onPhone } from './native';
   import { S, save } from './store.svelte';
   import { NOTE_MAX, questionsOf, isAnswered, answer, reopen, type Q } from './notes';
@@ -58,6 +60,36 @@
   const habit = $derived(S.habits.find((h) => h.id === n.h));
   const habitName = $derived(habit?.name ?? n.hn ?? '');
   const color = $derived(habit ? colorHex(habit.color) : 'var(--ink-soft)');
+
+  /* Editing or adding to this note is kept as it's written (drafts.svelte.ts), and comes back after a crash. */
+  let restored = false;
+  $effect(() => {
+    if (!drafts.ready) return;
+    const id = n.id;
+    if (!restored) {
+      restored = true;
+      untrack(() => {
+        const e = draftFor('edit:' + id);
+        const a = draftFor('add:' + id);
+        if (e) {
+          mode = 'edit';
+          text = e.t;
+          draftMedia = e.media;
+        } else if (a) {
+          mode = 'add';
+          text = a.t;
+          draftMedia = [];
+        }
+      });
+    }
+    const m = mode;
+    const t = text;
+    const media = draftMedia;
+    untrack(() => {
+      keepDraft('edit:' + id, m === 'edit' ? { t, media } : null);
+      keepDraft('add:' + id, m === 'add' ? { t, media: [] } : null);
+    });
+  });
 
   function open(m: typeof mode) {
     mode = m;

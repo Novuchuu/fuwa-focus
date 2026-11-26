@@ -13,6 +13,31 @@ Written so that anyone picking this up, you or an assistant, can continue withou
 | Version control | Private GitHub repo `Novuchuu/fuwa-focus` (22 Nov 2026). The PC folder itself is not a git checkout; changes are pushed from a copy. Releases are tagged `v<version>`, see `RELEASING.md`. |
 | Payments | None, on purpose: the app is free and stays free (decided 19 Nov 2026). The app talks to no server: the only network use is "add a sound from a link" and syncing with a paired device on the same Wi-Fi. |
 
+## Changed on 26 November 2026
+
+- **Cursor jump** (`NoteComposer.svelte`): the autofocus `$effect` called `editor.focus()`, which reads the text, so
+  every keystroke re-ran it and put the caret at the end. Now it focuses once, untracked. UI test
+  `src/uitests/caret2.uitest.ts` fails on the old code and passes now.
+- **Pasting pictures** (`MdEditor.svelte` `onfiles`): paste, drop, and `insertFromPaste` with files go to
+  `NoteComposer.add`.
+- **Drafts** (`drafts.svelte.ts`, `draft.json` via `load_draft`/`save_draft` in lib.rs/state.rs): keys `recall`,
+  `new`, `edit:<id>`, `add:<id>`; restored by TimerPanel (reopens the recall box with its session), NotebookPanel
+  (new note; opens the notebook at a note being edited) and NoteItem. `loadDrafts()` runs before `loadMine()` and
+  `wanted()` includes draft media (`wanted(false)` for dropNoteFiles). Never synced.
+- **Synced media show at once**: `ensureMedia` remembers misses; `loadMine` retries them.
+- **What a sync brought**: `whatCame`/`cameText` in sync.ts → `sync.came` {from, text, at}. Shown by
+  `SyncToast.svelte` (design A, picked 26 Nov, from the "Fuwa Focus – Sync popup and phone-to-phone pairing" canvas).
+- **Phones host** (mesh groundwork): `sync::start` on all platforms; `p2p.rs` LISTEN_PORT, hello/paired carry
+  `port` + `kind`, `Peer.kind`, port-0 peers go straight to discovery; `HostState` name is settable
+  (`sync_set_name`, from the page's `deviceName()`); Android MainActivity holds a Wi-Fi multicast lock while open
+  (`CHANGE_WIFI_MULTICAST_STATE`). The page hosts on phones (`startSyncHost`), and `begin` answers '' while busy
+  (`hosting` tracks the host role). Phone pairing UI built from P1–P3 (approved with the explaining text taken out): SyncPage "Pair a
+  device" on phones; pairing links from a phone carry `&t=phone` (`Target.kind`, `LinkInfo.kind`) so the scanning
+  phone shows 📱. Fuwa Note has the same Rust/page groundwork but no "Show a code" on its phone screen yet. Rust test
+  `two_phones_pair_and_either_can_start_a_sync`. Not tried between two real phones yet.
+- **UI tests**: `src/uitests/*.uitest.ts` with `vitest.ui.config.js` (Svelte's browser build); `npm test` runs both.
+  207 unit tests + 2 UI tests + 18 Rust p2p tests pass.
+
 ## Changed on 22 November 2026
 
 ### Version 0.2.0 (later the same day)

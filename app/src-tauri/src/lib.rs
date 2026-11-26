@@ -27,6 +27,19 @@ mod update;
         Ok(state::free_space(&dir))
     }
 
+    /// The notes being written (drafts.svelte.ts), kept as they're typed so a crash doesn't lose them.
+    #[tauri::command(async)]
+    fn load_draft(app: tauri::AppHandle) -> Result<Option<String>, String> {
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        state::read_small(&dir, state::DRAFT)
+    }
+
+    #[tauri::command(async)]
+    fn save_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        state::write_small(&dir, state::DRAFT, &data)
+    }
+
     /// Space left on the device where the data lives (bytes; None if unknown). Checked when the app opens.
     #[tauri::command(async)]
     fn storage_room(app: tauri::AppHandle) -> Option<u64> {
@@ -302,9 +315,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
-        // On the PC, listen for a paired phone (only once one is paired; see sync.rs).
+        // Listen for paired devices (only once one is paired; see sync.rs). Phones too, for phone-to-phone sync.
         .setup(|app| {
-            #[cfg(desktop)]
             sync::start(app.handle());
             // Windows: the tray icon, and opening quietly there when started with Windows (pc.rs).
             #[cfg(windows)]
@@ -316,8 +328,6 @@ pub fn run() {
                     }
                 }
             }
-            #[cfg(mobile)]
-            let _ = app;
             Ok(())
         })
         // Windows: with "Closing keeps it in the tray" on, closing hides the window instead of quitting.
@@ -332,6 +342,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             save_widget,
             sync::sync_reply,
+            sync::sync_set_name,
             sync::sync_offer,
             sync::sync_offer_cancel,
             sync::sync_me,
@@ -359,6 +370,8 @@ pub fn run() {
             take_sound,
             load_state,
             save_state,
+            load_draft,
+            save_draft,
             storage_room,
             media_now,
             media_act,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { backStep } from './back.svelte';
   import { hold, held, moveTo, idsOf, putInOrder, type HoldItem, type HoldOpts } from './hold.svelte';
   import { homeTaps } from './nav.svelte';
@@ -13,6 +14,7 @@
   import { newNote, bookOf, openQuestions, answered, thisWeek, bookParts, search, pickFor, agoText, byDay, NOTE_MAX, KEEP_NOTES, SNOOZE_DAYS, answer, snooze, isAnswered, hasOpenQuestion, questionsOf, type Q } from './notes';
   import { plainText } from './md';
   import { dropNoteFiles } from './mine.svelte';
+  import { drafts, draftFor, keepDraft } from './drafts.svelte';
   import NoteComposer from './NoteComposer.svelte';
   import MdView from './MdView.svelte';
   import NoteItem from './NoteItem.svelte';
@@ -163,6 +165,35 @@
       setTimeout(() => (focusId = ''), 2600);
     }
   }
+
+  /* A new note is kept as it's written (drafts.svelte.ts) and comes back after a crash. A note being edited or
+     added to comes back too: its notebook opens at it (NoteItem picks up the words). */
+  let restored = false;
+  $effect(() => {
+    if (!drafts.ready) return;
+    if (!restored) {
+      restored = true;
+      untrack(() => {
+        const d = draftFor('new');
+        if (d && !writing) {
+          const b = d.b && S.habits.some((h) => h.id === d.b) ? d.b : '';
+          writing = { b };
+          draftB = b;
+          draft = d.t;
+          draftMedia = d.media;
+          return;
+        }
+        const k = Object.keys(drafts.all).find((x) => x.startsWith('edit:') || x.startsWith('add:'));
+        const n = k ? S.notes.find((x) => x.id === k.slice(k.indexOf(':') + 1)) : undefined;
+        if (n && S.habits.some((h) => h.id === n.h)) openBook(n.h, n.id);
+      });
+    }
+    const w = writing;
+    const t = draft;
+    const media = draftMedia;
+    const b = draftB;
+    untrack(() => keepDraft('new', w ? { t, media, b } : null));
+  });
 
   /* Writing a note from here (not after a session). */
   function startWriting(b: string) {

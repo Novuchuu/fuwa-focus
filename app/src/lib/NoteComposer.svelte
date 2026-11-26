@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import MdEditor from './MdEditor.svelte';
   import MediaThumb from './MediaThumb.svelte';
   import { addNoteFile } from './mine.svelte';
@@ -30,11 +31,17 @@
   let videoIn = $state<HTMLInputElement>();
   let galleryIn = $state<HTMLInputElement>();
 
+  /* Focus once, when the box first appears. untrack: focus() reads the text, and without it every keystroke
+     re-ran this and threw the caret to the end of the note. */
+  let focusedOnce = false;
   $effect(() => {
-    if (autofocus && editor) editor.focus();
+    if (!autofocus || !editor || focusedOnce) return;
+    focusedOnce = true;
+    const ed = editor;
+    untrack(() => ed.focus());
   });
 
-  async function add(files: FileList | null) {
+  async function add(files: FileList | File[] | null) {
     picking = false;
     msg = '';
     for (const f of Array.from(files ?? [])) {
@@ -74,7 +81,7 @@
 
 <div class="composer" class:compact>
   <div class="paper">
-    <MdEditor bind:this={editor} bind:value={text} {label} {placeholder} max={NOTE_MAX} minHeight={compact ? 72 : 160} />
+    <MdEditor bind:this={editor} bind:value={text} {label} {placeholder} max={NOTE_MAX} minHeight={compact ? 72 : 160} onfiles={(f) => add(f)} />
     {#if compact && onexpand}
       <button type="button" class="expand" aria-label="Open the full editor" title="Full editor" onpointerdown={keep} onclick={onexpand}>⤢</button>
     {/if}

@@ -15,6 +15,7 @@
  * Files are never trusted: pictures are redrawn onto a canvas and saved as WebP (which also drops anything
  * hidden in the original file), sounds are checked by actually loading them, and sizes are capped.
  */
+import { draftMediaKeys } from './drafts.svelte';
 import { S, save, MINE_ID, storage, lowOnRoom } from './store.svelte';
 import { canKeepFiles, listStoredFiles, readStoredFile, removeStoredFile, writeStoredFile } from './native';
 import { FACES, POSES, LOOKS, companionOf, faceSrc, poseSrc, fullScriptOf, soundOf, isBuiltIn } from './looks';
@@ -183,8 +184,9 @@ export async function storeMedia(key: string, blob: Blob): Promise<void> {
 }
 
 /** Every media key the saved data points to. */
-export function wanted(): Set<string> {
-  const keys = new Set<string>();
+export function wanted(withDrafts = true): Set<string> {
+  /* Photos and videos in notes still being written (drafts.svelte.ts) are kept too. */
+  const keys = new Set<string>(withDrafts ? draftMediaKeys() : []);
   for (const c of S.mine.companions) {
     for (const p of c.pics) keys.add(`img:${c.id}:${p}`);
     for (const v of c.voice) keys.add(`voc:${c.id}:${v}`);
@@ -204,18 +206,30 @@ export function wanted(): Set<string> {
 /** Notes' photos and videos can be big, so they are read in only when shown (ensureMedia), not at start-up. */
 const LAZY = (key: string) => key.startsWith('nte:');
 const loading = new Set<string>();
+/** Files asked for that weren't there yet (a synced note can arrive a moment before its photos). */
+const missed = new Set<string>();
 /** Read one stored file in and show it, if it isn't already. media.urls[key] fills in when it's ready. */
 export async function ensureMedia(key: string): Promise<void> {
   if (media.urls[key] || loading.has(key)) return;
   loading.add(key);
   try {
     const blob = await getFile(key);
-    if (blob) show(key, blob);
+    if (blob) {
+      show(key, blob);
+      missed.delete(key);
+    } else missed.add(key);
   } catch {
     /* not there (yet): a synced file may still be on its way */
+    missed.add(key);
   } finally {
     loading.delete(key);
   }
+}
+/** Files just arrived (a sync): show the ones that were asked for before they were here, without reopening. */
+async function retryMissed(): Promise<void> {
+  const keys = [...missed];
+  missed.clear();
+  await Promise.all(keys.map((k) => ensureMedia(k)));
 }
 
 /** Read every file in, and clear the ones nothing uses any more. Called once when the app opens. */
@@ -237,6 +251,7 @@ export async function loadMine(): Promise<void> {
   } finally {
     media.ready = true;
   }
+  await retryMissed();
 }
 
 /** How many bytes each stored file takes, by media key. Empty where files can't be read (a plain test page). */
@@ -700,7 +715,8 @@ export async function addNoteFile(file: Blob): Promise<NoteMedia> {
 
 /** Remove a photo or video that was added to a note being written but not kept (Cancel, or ✕ before saving). */
 export async function dropNoteFiles(items: NoteMedia[]): Promise<void> {
-  const keep = wanted();
+  /* Only what saved notes use: these come from a box being cancelled, whose draft is going too. */
+  const keep = wanted(false);
   await dropFiles(items.flatMap((m) => [m.id, m.id + '.p']).filter((k) => !keep.has(k)));
 }
 

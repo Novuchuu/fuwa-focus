@@ -111,18 +111,23 @@
 </script>
 
 {#if offer}
+  <!-- A phone shows its code the same way (to pair with another phone), just without the explaining. -->
   <div class="pageCard pair">
-    <p class="sub">Both on the same Wi-Fi.</p>
+    {#if pc}<p class="sub">Both on the same Wi-Fi.</p>{/if}
     <!-- The picture comes from the app itself (qrcode crate): only squares, checked again here. -->
     {#if /^(<\?xml[^>]*>\s*)?<svg[\s>]/.test(offer.svg) && !/<script|\son\w+=|href/i.test(offer.svg)}<div class="qr" role="img" aria-label="Pairing QR code">{@html offer.svg}</div>{/if}
-    <ol class="steps">
-      <li>Open your phone's camera</li>
-      <li>Point it at the code</li>
-      <li>Tap <b>Open in Fuwa Focus</b></li>
-    </ol>
-    <p class="sub">Or type this in the app on your phone:</p>
+    {#if pc}
+      <ol class="steps">
+        <li>Open your phone's camera</li>
+        <li>Point it at the code</li>
+        <li>Tap <b>Open in Fuwa Focus</b></li>
+      </ol>
+      <p class="sub">Or type this in the app on your phone:</p>
+    {/if}
     <p class="digits" aria-label="Code {offer.code.split('').join(' ')}">{#each offer.code.split('') as d}<span>{d}</span>{/each}</p>
-    {#if left > 0}
+    {#if left > 0 && !pc}
+      <p class="sub">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>
+    {:else if left > 0}
       <p class="sub">Works once, for {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. <span class="wait">Waiting for your phone…</span></p>
     {:else}
       <p class="sub">This code ran out. <button class="lnk" type="button" onclick={startPairing}>Make a new one</button></p>
@@ -137,7 +142,7 @@
       <div class="aheadHead">
         <img src={face(S.look, 'open')} alt="" width="48" height="48" />
         <p>
-          <b>{must ? 'Update to keep syncing' : `Fuwa Focus ${p.version} is on your PC`}</b>
+          <b>{must ? 'Update to keep syncing' : `Fuwa Focus ${p.version} is on ${p.name}`}</b>
           <small class="sub">{p.name} has {p.version}, this phone has {sync.me.version}.</small>
         </p>
       </div>
@@ -158,7 +163,7 @@
       <div class="peers">
         {#each sync.peers as p (p.id)}
           <div class="peer">
-            <span class="ic" aria-hidden="true">{pc ? '📱' : '🖥'}</span>
+            <span class="ic" aria-hidden="true">{p.kind === 'phone' || (pc && p.kind !== 'pc') ? '📱' : '🖥'}</span>
             <span class="what"><b>{p.name}</b><small class="sub">{status(p)}</small></span>
             {#if !pc}<button class="btn sm" type="button" disabled={!!sync.busy || versionState(p) === 'update-me' || versionState(p) === 'update-them'} onclick={() => now(p.id)}>Sync now</button>{/if}
             {#if forgetting === p.id}
@@ -171,12 +176,12 @@
         {/each}
       </div>
     {:else}
-      <p class="sub">{pc ? 'No phone yet.' : 'No PC yet.'}</p>
+      <p class="sub">{pc ? 'No phone yet.' : 'Nothing paired yet.'}</p>
     {/if}
     {#each sync.peers.filter((p) => Math.abs(p.skew ?? 0) >= CLOCK_OFF) as p (p.id)}
       <p class="sub small clockOff" role="status">⏰ The clocks here and on {p.name} are {clockGap(p.skew ?? 0)} apart, so sessions could land on the wrong day. Set both to the right time (automatic time is easiest).</p>
     {/each}
-    {#if sync.peers.some((p) => versionState(p) === 'update-them')}<p class="sub small">Sync is paused until {pc ? 'the phone' : 'the PC'} updates. Open Fuwa Focus there to update it.</p>{/if}
+    {#if sync.peers.some((p) => versionState(p) === 'update-them')}<p class="sub small">Sync is paused until {pc ? 'the phone' : 'the other device'} updates. Open Fuwa Focus there to update it.</p>{/if}
     {#if msg}<p class="sub msg" aria-live="polite">{msg}</p>{/if}
     {#if pc}
       <button class="btn" type="button" onclick={startPairing}>＋ Pair a phone</button>
@@ -190,11 +195,13 @@
       <label class="c top" for="autoSync"><input type="checkbox" id="autoSync" checked={autoSync.on} onchange={(e) => setAutoSync(e.currentTarget.checked)} /> <span>Sync on this Wi-Fi<small class="sub">When you open the app, and every few minutes while it's open</small></span></label>
     </div>
     <div class="set">
-      <h3>Pair with a PC</h3>
-      <p class="sub">On the PC: Settings → Sync → Pair a phone. Scan the code with your camera, or type the 6 digits:</p>
+      <h3>Pair a device</h3>
+      <button class="btn primary" type="button" onclick={startPairing}>Show a code</button>
+      {#if offerMsg}<p class="sub msg">{offerMsg}</p>{/if}
+      <hr class="split" />
       <form class="row" onsubmit={(e) => { e.preventDefault(); if (code.length === 6) pairCode(); }}>
         <input class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="6-digit code" bind:value={code} oninput={() => (code = code.replace(/\D/g, '').slice(0, 6))} />
-        <button class="btn sm" type="submit" disabled={code.length !== 6 || pairing}>{pairing ? 'Check your PC…' : 'Pair'}</button>
+        <button class="btn sm" type="submit" disabled={code.length !== 6 || pairing}>{pairing ? 'Check the other device…' : 'Pair'}</button>
       </form>
     </div>
   {/if}
@@ -206,6 +213,11 @@
 {/if}
 
 <style>
+  .split {
+    border: 0;
+    border-top: 1px solid var(--rule);
+    margin: 4px 0;
+  }
   .pair {
     display: grid;
     justify-items: center;

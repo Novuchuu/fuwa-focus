@@ -217,6 +217,15 @@ export async function saveStateFile(data: string): Promise<{ ok: boolean; room: 
   }
 }
 
+/** Notes being written (drafts.svelte.ts): a small file of their own. null when there is none. */
+export async function loadDraftFile(): Promise<string | null> {
+  const text = await invoke<string | null>('load_draft');
+  return typeof text === 'string' ? text : null;
+}
+export async function saveDraftFile(data: string): Promise<void> {
+  await invoke('save_draft', { data });
+}
+
 /* ---------- the phone's own buzz, screen and clipboard ---------- */
 
 /** A short double buzz when a session ends. The phone's haptics in the app; the browser's vibration otherwise. */
@@ -562,6 +571,8 @@ export interface SyncPeer {
   /** The newest version it had heard of on another device, and which device has it ('' when none). */
   best_v?: string;
   best_by?: string;
+  /** 'phone' or 'pc' ('' when it hasn't said: an older version, which on a phone means a PC). */
+  kind?: string;
 }
 /** What the PC shows while pairing: the QR code picture (SVG), the 6 digits and how long they work. */
 export interface PairOffer {
@@ -669,6 +680,11 @@ export function syncOfferCancel(): void {
 }
 
 /** PC: answer the app's sync questions ("pair", "begin", "merged"). */
+/** Phone: tell the native side what this phone is called, for the devices it pairs and syncs with. */
+export function syncSetName(name: string): void {
+  if (canSync()) invoke('sync_set_name', { name }).catch(() => {});
+}
+
 export function syncReply(kind: 'pair' | 'begin' | 'merged', value: string): void {
   invoke('sync_reply', { kind, value }).catch(() => {});
 }
@@ -680,9 +696,9 @@ export async function onSyncEvent<T>(name: 'pair' | 'begin' | 'merged' | 'done',
 }
 
 /** Phone: the PC's name from a scanned link, or null if it isn't a pairing link. */
-export async function syncReadLink(link: string): Promise<{ name: string } | null> {
+export async function syncReadLink(link: string): Promise<{ name: string; kind?: string } | null> {
   try {
-    return await invoke<{ name: string } | null>('sync_read_link', { link });
+    return await invoke<{ name: string; kind?: string } | null>('sync_read_link', { link });
   } catch {
     return null;
   }

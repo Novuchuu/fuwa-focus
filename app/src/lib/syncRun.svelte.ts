@@ -11,7 +11,7 @@
  * otherwise the Sync page says which device should update, and a phone can get the update from a PC that has it.
  */
 import { S, sanitize, saveNow, onChange } from './store.svelte';
-import { syncedPart, withSynced, merge, sameNamed, combineHabits, type SyncData } from './sync';
+import { syncedPart, withSynced, merge, sameNamed, combineHabits, whatCame, cameText, type SyncData } from './sync';
 import { applyMoves } from './habitMerge';
 import { wanted, loadMine } from './mine.svelte';
 import type { AppState } from './types';
@@ -24,6 +24,8 @@ import {
   syncFinish,
   syncCancel,
   syncReply,
+  syncSetName,
+  deviceName,
   onSyncEvent,
   syncMe,
   syncGetUpdate,
@@ -48,6 +50,8 @@ export const sync = $state({
   waiting: [] as string[],
   /** This device's app version and data format. */
   me: { version: '', format: 1 },
+  /** What the last sync brought to this device, and from which device (for the line that drops down from the top). */
+  came: null as null | { from: string; text: string; at: number },
   /** Phone: "Update from the PC" under way or just done. */
   update: null as null | { id: string; got: number; total: number; step: 'copying' | 'allow' | 'error'; msg: string }
 });
@@ -181,6 +185,14 @@ function apply(d: SyncData): void {
   if (linked && !S.habits.some((h) => h.id === S.link)) S.link = S.habits.find((h) => h.name === linked)?.id ?? '';
 }
 
+/** Note what a sync brought here, if anything. */
+function noteCame(id: string, before: SyncData, after: SyncData): void {
+  const text = cameText(whatCame(before, after));
+  if (!text) return;
+  const from = sync.peers.find((p) => p.id === id)?.name || 'your other device';
+  sync.came = { from, text, at: Date.now() };
+}
+
 /** "14 sessions · 9 notes" for one side of a habit pair. */
 function says(d: SyncData, id: string): string {
   const s = d.sessions.filter((x) => x.h === id).length;
@@ -242,6 +254,7 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
     await syncSend(text);
     /* The PC has it now. */
     apply(merged);
+    noteCame(id, mine, merged);
     if (!(await saveNow())) throw new Error("Synced, but this device couldn't save. Free up some space.");
     const files = await syncFinish(text, [...wanted()]);
     if (files) await loadMine();
@@ -308,28 +321,48 @@ export function startAutoSync(): () => void {
 
 /* ---------- the PC ---------- */
 
-/** PC: answer phones. Returns a function that stops. */
+/**
+ * Answer the devices that connect to this one. The PC always did; phones do too (while the app is open), so two
+ * phones can sync with each other, and changes travel across every device like a small mesh. Only one sync runs
+ * at a time: a device that connects while this one is busy is told so and tries again later.
+ * Returns a function that stops.
+ */
+/** The device this one is answering right now ('' when none), as opposed to one it started a sync with. */
+let hosting = '';
 export async function startSyncHost(): Promise<() => void> {
-  if (!onDesktopApp()) return () => {};
+  if (!canSync()) return () => {};
+  if (!onDesktopApp()) syncSetName(deviceName());
   await refreshPeers();
   const stops = await Promise.all([
     onSyncEvent<{ id: string; name: string }>('pair', (p) => {
       sync.ask = { id: String(p.id), name: String(p.name) };
     }),
     onSyncEvent<{ id: string }>('begin', async (p) => {
-      sync.busy = String(p.id);
+      /* Already syncing (this phone started one of its own): the other device tries again later. */
+      if (sync.busy) {
+        syncReply('begin', '');
+        return;
+      }
+      hosting = String(p.id);
+      sync.busy = hosting;
       syncReply('begin', (await saveNow()) ? JSON.stringify(syncedPart(snapshot())) : '');
     }),
     onSyncEvent<{ id: string; data: string }>('merged', async (p) => {
       try {
-        apply(clean(p.data));
+        const before = syncedPart(snapshot());
+        const after = clean(p.data);
+        apply(after);
+        noteCame(String(p.id), before, after);
         syncReply('merged', (await saveNow()) ? 'ok' : '');
       } catch {
         syncReply('merged', '');
       }
     }),
     onSyncEvent<{ id: string; ok: boolean; files: number }>('done', async (p) => {
-      sync.busy = '';
+      if (hosting === String(p.id)) {
+        hosting = '';
+        sync.busy = '';
+      }
       if (p.files) await loadMine();
       await refreshPeers();
     })

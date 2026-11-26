@@ -5,6 +5,30 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+### Fixed
+- Editing a line higher up in a note no longer throws the cursor to the last line (in the full-page editor and
+  when writing a new note from the Notebook). The box's "focus when it opens" was running again on every keystroke.
+- Photos and videos that arrive by sync show straight away, without reopening the app.
+- A photo added to a note you're still writing could be tidied away by a sync happening at the same time.
+
+### Added
+- **Paste pictures into notes**: a copied photo or video (or one from the keyboard's clipboard) goes onto the note,
+  like one picked with 📷.
+- **What synced drops down from the top**: when a sync brings something, a card slides down ("Synced with Pixel 8 ·
+  3 notes · 2 sessions") for about four seconds; tap it or flick it up to send it away sooner. Nothing shows when a
+  sync brings nothing. On the PC too, for what a phone sent.
+- **Notes come back after a crash**: what you were writing (after a session, a new note, or editing or adding to a
+  note), photos included, is kept as you type and brought back when the app opens again, the way the timer is.
+  The note after a session comes back with its session. Kept on this device only, for up to two weeks.
+
+### Changed
+- **Phone-to-phone sync.** A phone's Settings → Sync now has **Pair a device**: **Show a code** puts up a QR code
+  and the 6 digits for another phone to scan or type (the other phone gets the same "Pair with …?" a PC shows).
+  Paired devices show 📱 or 🖥 for what they are. Phones answer sync while the app is open, so every device syncs
+  with whichever others are on the Wi-Fi, and changes travel across all of them like a mesh. A sync that runs
+  into another one already going is turned away and tried again later.
+- Less explaining text on the phone's pairing screens and in "Pair with …?".
+
 ## [0.4.2] - 2026-11-24
 
 ### Fixed

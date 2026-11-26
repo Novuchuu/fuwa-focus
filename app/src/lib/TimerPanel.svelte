@@ -10,6 +10,8 @@
   import NowPlaying from './NowPlaying.svelte';
   import DurationRibbon from './DurationRibbon.svelte';
   import { pose, activeLook, dropNoteFiles } from './mine.svelte';
+  import { untrack } from 'svelte';
+  import { drafts, draftFor, keepDraft } from './drafts.svelte';
   import NoteComposer from './NoteComposer.svelte';
   import NoteFull from './NoteFull.svelte';
   import TimerFace from './TimerFace.svelte';
@@ -58,6 +60,26 @@
   let recallMedia = $state<NoteMedia[]>([]);
   /** The session note opened in the full editor (⤢). */
   let recallFull = $state(false);
+
+  /* The note is kept as it's written (drafts.svelte.ts). After a crash it comes back, with its session, the way
+     the timer does. */
+  let restored = false;
+  $effect(() => {
+    if (!drafts.ready) return;
+    if (!restored) {
+      restored = true;
+      const d = untrack(() => draftFor('recall'));
+      if (d && !untrack(() => T.recallOpen)) {
+        Object.assign(T, { recallId: d.ri ?? '', recallFor: d.rf || 'Misc', recallAt: d.ra || d.at, recallMin: d.rm ?? 0, recallOpen: true });
+        recall = d.t;
+        recallMedia = d.media;
+      }
+    }
+    const open = T.recallOpen;
+    const t = recall;
+    const media = recallMedia;
+    untrack(() => keepDraft('recall', open ? { t, media, ri: T.recallId, rf: T.recallFor, ra: T.recallAt, rm: T.recallMin } : null));
+  });
 
   /* Reset and Skip throw the current session away, so once a minute is on the clock they ask first. */
   let ask = $state<'' | 'reset' | 'skip'>('');

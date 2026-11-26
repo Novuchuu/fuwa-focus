@@ -11,7 +11,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "tauri": "tauri",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.ui.config.js",
     "verify": "npm run check && npm test && npm run build",
     "new-companion": "node scripts/new-companion.mjs"
   },
