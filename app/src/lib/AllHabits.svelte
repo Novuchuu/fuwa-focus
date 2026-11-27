@@ -72,7 +72,7 @@
 {:else if !S.habits.length && !Object.keys(S.misc).length}
   <div class="empty">
     <img src={pose(S.look, 'reading')} alt="" width="140" height="140" />
-    <p class="sub">No habits yet. Add one under "Edit habits".</p>
+    <p class="sub">No habits yet. Add one under "Edit".</p>
   </div>
   <TasksSection onstart={startTask} />
 {:else}

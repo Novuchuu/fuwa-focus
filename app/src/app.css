@@ -518,7 +518,7 @@ input.switch:disabled{opacity:.5;cursor:default}
 .darkPick{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
 .darkPick .lab{font-size:.85rem;font-weight:700}
 .tgroup{margin:10px 0 0;font-size:.95rem;font-family:var(--display);font-weight:500}
-/* Edit habits → Archived: habits you're done with, kept out of the way. */
+/* Edit → Archived: habits you're done with, kept out of the way. */
 .archived{border-top:1px solid var(--rule);padding-top:10px}
 .archived ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 .archived li{display:flex;align-items:center;gap:10px;padding:6px 0}

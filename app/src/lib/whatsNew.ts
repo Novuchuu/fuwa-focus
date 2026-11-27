@@ -11,6 +11,14 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.6.0',
+    items: [
+      { icon: '○', title: 'Tasks', text: 'For things you finish once, like Lab 4. Add them in Habits, and pick one on the Timer.' },
+      { icon: '🔄', title: 'Update your other devices', text: 'Tasks changed how syncing works. Update Fuwa Focus on your phone and PC so they keep syncing.' },
+      { icon: '🌸', title: 'Personalize', text: 'Themes, companions and sounds are in Settings › Personalize now.' }
+    ]
+  },
+  {
     v: '0.5.0',
     items: [
       { icon: '📱', title: 'Phone to phone', text: 'Two phones can pair and sync now: Settings → Sync → Show a code.' },

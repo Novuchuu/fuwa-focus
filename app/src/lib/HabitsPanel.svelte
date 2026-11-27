@@ -20,7 +20,7 @@
   /** ontimer: show the Timer screen (a habit was started from the All habits view). */
   let { ontimer }: { ontimer: () => void } = $props();
   /*
-   * All together is what Habits opens on each time the app starts; Edit habits is for adding, editing and
+   * All together is what Habits opens on each time the app starts; Edit is for adding, editing and
    * filling in days. The choice is kept while the app is open (this panel stays mounted), not saved.
    */
   let editing = $state(false);
@@ -120,7 +120,7 @@
 <section class="panel" id="p-habits" aria-label="Habits">
   <div class="seg" role="group" aria-label="Habits screen">
     <button type="button" aria-pressed={!editing} onclick={() => (editing = false)}>All together</button>
-    <button type="button" aria-pressed={editing} onclick={() => (editing = true)}>Edit habits</button>
+    <button type="button" aria-pressed={editing} onclick={() => (editing = true)}>Edit</button>
   </div>
   {#if !editing}
   <AllHabits {ontimer} holdFor={(id) => { const h = S.habits.find((x) => x.id === id); return h ? holdFor(h) : null; }}>
