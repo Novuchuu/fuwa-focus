@@ -538,8 +538,6 @@ input.switch:disabled{opacity:.5;cursor:default}
 .newer small{font-size:.82rem}
 
 /* Settings: Dark mode at the top, and the link to the themes in the Garden */
-.darkSeg{margin-top:6px}
-.themesLink{align-self:flex-start;margin-top:4px;min-height:40px;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:700}
 #gThemes{scroll-margin-top:90px}
 
 /* Timer: everything fits on a phone's screen without scrolling (F2 on the design canvas). */

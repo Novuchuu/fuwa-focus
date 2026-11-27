@@ -141,16 +141,6 @@
   </div>
 
   <div class="set">
-    <span class="lab" id="darkSet">Dark mode</span>
-    <div class="seg darkSeg" role="group" aria-labelledby="darkSet">
-      <button type="button" aria-pressed={S.dark === 'auto'} onclick={() => { S.dark = 'auto'; save(); }}>Follow {onPhone() ? 'phone' : 'device'}</button>
-      <button type="button" aria-pressed={S.dark === 'light'} onclick={() => { S.dark = 'light'; save(); }}>Light</button>
-      <button type="button" aria-pressed={S.dark === 'dark'} onclick={() => { S.dark = 'dark'; save(); }}>Dark</button>
-    </div>
-    <button type="button" class="linkBtn themesLink" onclick={() => open('look', 'gThemes')}>More themes ›</button>
-  </div>
-
-  <div class="set">
     <span class="lab" id="faceSet">Timer look</span>
     <!-- Each look as a small preview of the Timer; the one in use is ticked. -->
     <div class="facePick" role="group" aria-labelledby="faceSet">
