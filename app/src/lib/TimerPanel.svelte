@@ -1,6 +1,7 @@
 <script lang="ts">
+  import TimerPicker from './TimerPicker.svelte';
   import { dev } from '$app/environment';
-  import { S, save } from './store.svelte';
+  import { S } from './store.svelte';
   import { T, toggle, reset, skip, untilLongBreak, setFast, pickRhythm, pickTimer, addTimer, deleteTimer, saveRecall, total, shown, countsUp, finishNow, startBreak, setPlain, startCountUp } from './timer.svelte';
   import { STYLES } from './styles';
   import { minutesOn } from './habits';
@@ -160,12 +161,7 @@
   {/if}
 
   <div class="controls">
-    <label class="f" for="link"><span class="vh">This session I'll be focusing on</span>
-      <select id="link" bind:value={S.link} onchange={save}>
-        <option value="">Misc (nothing in particular)</option>
-        {#each S.habits.filter((h) => !h.arch || h.id === S.link) as h (h.id)}<option value={h.id}>{h.name}</option>{/each}
-      </select>
-    </label>
+    <TimerPicker />
 
     {#if !pomodoro}
       <div class="styleBox">

@@ -1,3 +1,4 @@
+import { pickedTask } from './tasks';
 import { S, save, widgetHooks, MINE_ID } from './store.svelte';
 import { clockText, day } from './dates';
 import { syncDay } from './clock.svelte';
@@ -230,6 +231,8 @@ function finish(at: number, mins = S.dur.focus): void {
   S.petals += mins + bonus;
   S.count++;
   const h = S.habits.find((x) => x.id === S.link);
+  /* The task it was for, if one was picked (tasks.ts): saved on the session, so its minutes add up. */
+  const task = pickedTask(S);
   /* Did this session meet the habit's goal for the week? The companion says so instead of the usual "done". */
   const weekBefore = h ? currentWeek(h).count : 0;
   /*
@@ -250,7 +253,7 @@ function finish(at: number, mins = S.dur.focus): void {
     }
     else S.misc[k] = (S.misc[k] || 0) + 1;
     /* Kept so the habit page can list each session with its time. */
-    if (p.m > 0) S.sessions.push({ id: newSessionId(p.at), h: h ? h.id : '', at: p.at, m: p.m, added: false });
+    if (p.m > 0) S.sessions.push({ id: newSessionId(p.at), h: h ? h.id : '', at: p.at, m: p.m, added: false, ...(task ? { t: task.id } : {}) });
   }
   if (parts.length > 1) S.sessions.sort((a, b) => a.at - b.at);
   const week = !!h && weekBefore < (h.goal || 7) && currentWeek(h).count >= (h.goal || 7);

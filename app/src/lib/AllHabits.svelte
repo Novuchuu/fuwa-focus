@@ -6,6 +6,8 @@
   import Overview from './Overview.svelte';
   import HabitPage from './HabitPage.svelte';
   import Insights from './Insights.svelte';
+  import TasksSection from './TasksSection.svelte';
+  import { pickTask, pickHabit } from './tasks';
   import type { Track } from './together';
   import type { Snippet } from 'svelte';
   import type { HoldOpts } from './hold.svelte';
@@ -27,7 +29,17 @@
   function start(id: string) {
     const idle = !T.running && !T.began;
     if (idle) {
-      S.link = id;
+      pickHabit(S, id);
+      save();
+    }
+    ontimer();
+    if (idle && T.mode === 'focus') toggle();
+  }
+  /* The same for a task: the timer counts toward it (and its habit, if it has one). */
+  function startTask(id: string) {
+    const idle = !T.running && !T.began;
+    if (idle) {
+      pickTask(S, id);
       save();
     }
     ontimer();
@@ -62,8 +74,9 @@
     <img src={pose(S.look, 'reading')} alt="" width="140" height="140" />
     <p class="sub">No habits yet. Add one under "Edit habits".</p>
   </div>
+  <TasksSection onstart={startTask} />
 {:else}
-  <Overview onstart={start} onopen={openHabit} onback={openBack} bind:open {holdFor} {before} />
+  <Overview onstart={start} ontask={startTask} onopen={openHabit} onback={openBack} bind:open {holdFor} {before} />
 {/if}
 
 <style>

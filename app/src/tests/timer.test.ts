@@ -20,6 +20,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 10, 11, 9, 0, 0));
   S.habits = [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [] }];
   S.link = 'h1';
+  S.tasks = [];
+  S.task = '';
   S.petals = 0;
   S.count = 0;
   S.log = {};
@@ -110,6 +112,23 @@ describe('timer', () => {
     expect(S.misc['2026-11-11']).toBe(1);
     expect(S.habits[0].days).toEqual({});
     expect(S.sessions.map((x) => [x.h, x.m])).toEqual([['', 25]]);
+  });
+
+  it('a session for a task counts for its habit and is saved with the task', () => {
+    S.tasks = [{ id: 't1', name: 'Lab 4', h: 'h1', at: 1, done: 0 }];
+    S.task = 't1';
+    toggle();
+    sleep(26);
+    expect(S.habits[0].days).toEqual({ '2026-11-11': 1 });
+    expect(S.sessions.map((x) => [x.h, x.t, x.m])).toEqual([['h1', 't1', 25]]);
+  });
+
+  it('a picked task stops counting once another habit is linked', () => {
+    S.tasks = [{ id: 't1', name: 'Lab 4', h: '', at: 1, done: 0 }];
+    S.task = 't1';
+    toggle();
+    sleep(26);
+    expect(S.sessions[0].t).toBeUndefined();
   });
 
   it('pausing keeps the time left, and reset restores it', () => {

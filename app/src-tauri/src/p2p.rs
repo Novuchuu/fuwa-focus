@@ -60,7 +60,8 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// same format, because an older app would drop what it doesn't know about and the result is saved on both.
 /// Devices from before this existed send none, which means 1.
 /// 1: 0.1.0. 2: 0.2.0 (habits can hide their notebook: `hide`). 3: 0.3.0 (merging habits: `moved`, `apart`).
-pub const SYNC_FORMAT: u64 = 3;
+/// 4: 0.6.0 (tasks: `tasks`, and a session's task `t`).
+pub const SYNC_FORMAT: u64 = 4;
 /// The phone app sent over Wi-Fi by "Update from the PC" is never bigger than this.
 const MAX_UPDATE: u64 = 400 << 20;
 /// What `open` fails with when the formats differ: "VERSION <their version> <their format> <1 if they offer the update>".

@@ -11,6 +11,7 @@
   import { day } from './dates';
   import { shortDate, plural } from './fmt';
   import WeekChart from './WeekChart.svelte';
+  import TasksSection from './TasksSection.svelte';
 
   /*
    * All together (layout A): the companion and three numbers on top, then each habit once. A row shows today
@@ -19,12 +20,13 @@
    */
   let {
     onstart,
+    ontask,
     onopen,
     onback,
     open = $bindable(null),
     holdFor,
     before: top
-  }: { onstart: (id: string) => void; onopen: (t: Track) => void; onback: () => void; open?: string | null; holdFor?: (id: string) => HoldOpts | null; before?: Snippet } = $props();
+  }: { onstart: (id: string) => void; ontask: (id: string) => void; onopen: (t: Track) => void; onback: () => void; open?: string | null; holdFor?: (id: string) => HoldOpts | null; before?: Snippet } = $props();
   /* Rows without a hold menu (Misc) still take the action, with nothing to offer. */
   const none: HoldOpts = { items: () => [] };
 
@@ -112,6 +114,8 @@
     <div><b>{total - before > 0 ? '+' : ''}{total - before}</b><span>vs last week so far</span></div>
   {/if}
 </div>
+
+<TasksSection onstart={ontask} />
 
 <div class="ovHead">
   <h2>Your habits</h2>

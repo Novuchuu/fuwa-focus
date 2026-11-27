@@ -49,6 +49,20 @@ export interface Session {
   m: number;
   /** Added by hand afterwards rather than timed (shown as "added afterwards"; earns no petals). */
   added: boolean;
+  /** The task this session was for (tasks.ts), when one was picked. */
+  t?: string;
+}
+
+/**
+ * Something to finish once, like "Lab 4" (tasks.ts). It can belong to a habit (`h`): sessions for it then count
+ * toward that habit and its notes go in that habit's notebook. `done` is when it was ticked off (ms), or 0.
+ */
+export interface Task {
+  id: string;
+  name: string;
+  h: string;
+  at: number;
+  done: number;
 }
 
 export interface SavedTimer {
@@ -115,6 +129,10 @@ export interface AppState {
   habits: Habit[];
   /** Id of the habit the next focus session counts toward, or ''. */
   link: string;
+  /** Things to finish once (tasks.ts). */
+  tasks: Task[];
+  /** This device: the task the next focus session is for, or ''. It only counts while `link` is that task's habit. */
+  task: string;
   flip: boolean;
   /** Focus sessions finished, used to place the long break. */
   count: number;

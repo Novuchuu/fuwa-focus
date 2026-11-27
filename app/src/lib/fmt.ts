@@ -6,6 +6,8 @@ export const dayDate = (d: Date): string => DAY[d.getDay()] + ' ' + shortDate(d)
 export const monthName = (d: Date): string => MON[d.getMonth()];
 export const timeOf = (d: Date): string => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 export const plural = (n: number, one: string, many = one + 's'): string => n + ' ' + (n === 1 ? one : many);
+/** Minutes as "45 min" or "1 h 20 min". */
+export const mins = (m: number): string => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''));
 /**
  * A count short enough for the top bar: 128, then 1.4k, 12k, 1.2M. Always rounded down, so it never shows more
  * than there is.

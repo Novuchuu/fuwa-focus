@@ -15,6 +15,13 @@ Written so that anyone picking this up, you or an assistant, can continue withou
 
 ## Changed on 27 November 2026
 
+- **Tasks** (`tasks.ts`, `TasksSection.svelte`, `TaskSheet.svelte`, `TimerPicker.svelte`): things to finish once, like
+  "Lab 4", listed in All together above the habits. A task can belong to a habit (`Task.h`; new tasks start on
+  None): its sessions then count for that habit and its notes go in that habit's notebook. The timer points at a
+  task with `S.task` (device-only) plus `S.link` = the task's habit; `pickedTask()` only counts it while those still
+  match. A finished session saves the task as `Session.t`, and "so far" minutes add up from those. Ticking off and
+  deleting have Undo; done tasks show under "Done (n)". The Timer's habit dropdown is now one picker sheet: tasks on
+  top, habit chips (with Misc) below. **`SYNC_FORMAT` is 4** (an older app would drop `tasks`).
 - **Garden is now Settings → Personalize** (`PersonalizePage.svelte`, was `GardenPanel.svelte`). Four tabs now:
   Timer · Habits · Notebook · Settings. Personalize is the first row in Settings; Dark mode's "More themes ›" opens
   it at `#gThemes`. The petals and the Petals widget (still sends `open`/`shop`) open it through `settingsGo` in
