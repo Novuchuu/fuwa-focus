@@ -151,7 +151,7 @@ export interface AppState {
   mine: { companions: MyCompanion[]; sounds: MySound[]; themes: MyTheme[] };
   /** Date the first-session-of-the-day bonus was last paid. */
   lastBonus: string;
-  /** How "Edit habits" shows the habits: week calendars or the 17-week grid. (The look back that used to be a third view is under All together > Looking back.) */
+  /** How "Edit" shows the habits: week calendars or the 17-week grid. (The look back that used to be a third view is under All together > Looking back.) */
   view: 'cal' | 'grid';
   rhythm: Rhythm;
   /** How sessions are timed, the length of the simple timer in minutes, and the break length (minutes) outside Pomodoro. */

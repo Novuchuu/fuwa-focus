@@ -7,7 +7,7 @@ export const hx = $state<{
   merge: { from: string; to?: string; keep?: 'to' | 'from' } | null;
   /** A habit whose edit form opens as soon as its card is on screen. */
   edit: string;
-  /** Switch Habits to "Edit habits". */
+  /** Switch Habits to "Edit". */
   editView: number;
   /** The last merge, for its Undo row. */
   merged: { trash: string; text: string } | null;
