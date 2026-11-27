@@ -5,6 +5,28 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-27
+
+### Added
+- **Tasks**: things you finish once, like "Lab 4", listed in Habits → All together above your habits. Tick one off
+  (with Undo), Start it, or tap its name to rename it, move it to a habit or delete it. Finished ones are under
+  "Done". A task can belong to a habit: its time then counts for that habit too, and its notes go in that habit's
+  notebook. Each task shows how long you've spent on it so far.
+- **One picker on the Timer**: the habit menu became "What are you working on?", with your tasks on top and your
+  habits (and Misc) below.
+- **Scan a code** next to Show a code on a phone opens the camera to scan another device's pairing code.
+
+### Changed
+- **Personalize**: the Garden tab is gone. Themes, companions and sounds are in Settings → Personalize, and the
+  petals open it. The top bar has four tabs now.
+- "Edit habits" is now just **Edit**.
+- **Update every device**: tasks changed what syncs, so a phone and a PC only sync once both have 0.6.0. The app
+  says which one needs the update.
+
+### Fixed
+- The month calendars under Edit lost their columns in 0.4.1 and the S M T W T F S letters ran together. The
+  calendars line up again, without the letters.
+
 ## [0.5.0] - 2026-11-26
 
 ### Fixed
@@ -29,7 +51,6 @@ the newest release is at the top.
   Paired devices show 📱 or 🖥 for what they are. Phones answer sync while the app is open, so every device syncs
   with whichever others are on the Wi-Fi, and changes travel across all of them like a mesh. A sync that runs
   into another one already going is turned away and tried again later.
-- **Scan a code** next to Show a code on a phone opens the camera to scan another device's pairing code.
 - Less explaining text on the phone's pairing screens and in "Pair with …?".
 
 ## [0.4.2] - 2026-11-24
@@ -193,6 +214,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.6.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.5.0
 [0.4.2]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.2
 [0.4.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.1
