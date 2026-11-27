@@ -127,8 +127,7 @@
   </div>
 
   {#if S.view === 'cal'}
-    <div class="cal">
-      {#each ['S', 'M', 'T', 'W', 'T', 'F', 'S', ''] as c}<b>{c}</b>{/each}
+    <div class="fCal">
       {#each weeks as w}
         {#each w.cells as c (c.k)}
           {#if c.blank}<i></i>{:else}

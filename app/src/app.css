@@ -87,7 +87,7 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;
 .welcome .lnk{align-self:center;padding:8px}
 .app{display:grid;gap:22px}
 .panel{display:none;min-width:0}
-.root[data-tab="timer"] #p-timer,.root[data-tab="habits"] #p-habits,.root[data-tab="notebook"] #p-notebook,.root[data-tab="shop"] #p-shop,.root[data-tab="settings"] #p-settings{display:flex}
+.root[data-tab="timer"] #p-timer,.root[data-tab="habits"] #p-habits,.root[data-tab="notebook"] #p-notebook,.root[data-tab="settings"] #p-settings{display:flex}
 .panel{flex-direction:column;gap:16px}
 @media(min-width:880px){
   .app{grid-template-columns:minmax(0,440px) minmax(0,1fr);align-items:start}
@@ -241,7 +241,6 @@ details .row{margin-top:10px}
 .monthNav span{min-width:8.5em;text-align:center}
 .monthNav button:disabled{opacity:.3;cursor:default}
 .fCal{display:grid;grid-template-columns:repeat(7,36px) auto;gap:4px;align-items:center;width:max-content;max-width:100%}
-.cal b{font-weight:400;font-size:.72rem;color:var(--ink-soft);text-align:center}
 .cd{width:36px;height:36px;border-radius:50%;border:1px solid transparent;background:none;font-size:.82rem;font-variant-numeric:tabular-nums;padding:0}
 .cd[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
 .cd[data-t]{border-color:var(--mark)}

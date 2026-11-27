@@ -91,7 +91,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="sub">None yet. Add them in the Garden, from a file or a link.</p>
+    <p class="sub">None yet. Add them in Personalize, from a file or a link.</p>
   {/if}
 
   <h3 class="h">Your companions</h3>
@@ -113,7 +113,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="sub">None yet. Make one in the Garden.</p>
+    <p class="sub">None yet. Make one in Personalize.</p>
   {/if}
 
   <h3 class="h">Everything else</h3>

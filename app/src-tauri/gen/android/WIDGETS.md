@@ -6,7 +6,7 @@ Eight widgets, all reading the same `widget.json` the app already writes (v2, st
 |---|---|---|
 | Start (Hana + next habit, 2 start chips) | 4×2 | chip starts that habit's timer |
 | Today ring | 2×2 | opens Habits |
-| Petal garden | 2×2 | opens the Garden tab |
+| Petals | 2×2 | opens Settings → Personalize |
 | Session (live countdown) | 4×1 | ▶ starts / ❚❚ pauses |
 | This week (dots per habit) | 4×2 | opens Habits |
 | Hana's note pick | 4×2 | opens the Notebook |

@@ -2,9 +2,9 @@
   import TimerFace from './TimerFace.svelte';
   import { backStep } from './back.svelte';
   import { S, save, flushSave } from './store.svelte';
-  import { homeTaps } from './nav.svelte';
+  import { homeTaps, settingsGo } from './nav.svelte';
   import { inApp, onPhone, onDesktopApp, onWindowsApp, allowNotifications, setReminder, keepOnTop, openBackups, updateInfo, updateStart, pcAutostart, pcSetAutostart, pcCloseToTray, type UpdateInfo } from './native';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { CHIMES, AMBIENTS, type ChimeId } from './sounds';
   import { ambientPlaying, playChime, startAmbient, wake } from './audio';
   import Backup from './Backup.svelte';
@@ -19,14 +19,13 @@
   import LabsPage from './LabsPage.svelte';
   import AppIconPage from './AppIconPage.svelte';
   import SyncPage from './SyncPage.svelte';
+  import PersonalizePage from './PersonalizePage.svelte';
   import { canSync } from './native';
   import { sync } from './syncRun.svelte';
   import { ICONS } from './icons';
 
   /* Pages inside Settings. The rows at the bottom open them; "‹ Settings" comes back. */
-  type Sub = '' | 'trash' | 'storage' | 'labs' | 'icon' | 'sync';
-  /* Settings' Dark mode row links to the themes, which live in the Garden. */
-  let { ongarden }: { ongarden?: () => void } = $props();
+  type Sub = '' | 'look' | 'trash' | 'storage' | 'labs' | 'icon' | 'sync';
   let sub = $state<Sub>('');
   /* The phone's back gesture goes from one of Settings' pages back to the list. */
   backStep(() => sub !== '', () => (sub = ''));
@@ -38,12 +37,24 @@
       sub = '';
     }
   });
-  const TITLES: Record<Exclude<Sub, ''>, string> = { trash: 'Recently deleted', storage: 'Storage', labs: 'Experimental features', icon: 'App icon', sync: 'Sync' };
-  let top = $state<HTMLElement>();
-  function open(p: Sub) {
+  const TITLES: Record<Exclude<Sub, ''>, string> = { look: 'Personalize', trash: 'Recently deleted', storage: 'Storage', labs: 'Experimental features', icon: 'App icon', sync: 'Sync' };
+  function open(p: Sub, at = '') {
     sub = p;
-    queueMicrotask(() => top?.scrollIntoView({ block: 'start' }));
+    /* Open at the top, where "‹ Settings" is, or at the part asked for. */
+    tick().then(() => {
+      const el = at ? document.getElementById(at) : null;
+      if (el) el.scrollIntoView({ block: 'start' });
+      else window.scrollTo(0, 0);
+    });
   }
+  /* The petals and the Petals widget open Personalize from outside Settings (nav.svelte.ts). */
+  $effect(() => {
+    if (!settingsGo.page) return;
+    const p = settingsGo.page as Sub, at = settingsGo.at;
+    settingsGo.page = '';
+    settingsGo.at = '';
+    open(p, at);
+  });
   const labsOn = $derived(Object.values(S.labs).filter(Boolean).length);
 
   /* The lock-screen timer follows its switches at once, even mid-session. */
@@ -110,19 +121,24 @@
   }
 </script>
 
-<section class="panel" id="p-settings" aria-label="Settings" bind:this={top}>
+<section class="panel" id="p-settings" aria-label="Settings">
   {#if sub}
   <div class="subTop">
     <button class="back" type="button" onclick={() => (sub = '')}>‹ Settings</button>
     <h2>{TITLES[sub]}</h2>
   </div>
-  {#if sub === 'trash'}<RecentlyDeleted />
+  {#if sub === 'look'}<PersonalizePage />
+  {:else if sub === 'trash'}<RecentlyDeleted />
   {:else if sub === 'storage'}<StoragePage ontrash={() => open('trash')} />
   {:else if sub === 'labs'}<LabsPage />
   {:else if sub === 'icon'}<AppIconPage />
   {:else if sub === 'sync'}<SyncPage />{/if}
   {:else}
   <h2>Settings</h2>
+
+  <div class="navRows">
+    <button type="button" onclick={() => open('look')}><span class="what">Personalize<small>Themes, companions and sounds</small></span><span class="chev" aria-hidden="true">›</span></button>
+  </div>
 
   <div class="set">
     <span class="lab" id="darkSet">Dark mode</span>
@@ -131,7 +147,7 @@
       <button type="button" aria-pressed={S.dark === 'light'} onclick={() => { S.dark = 'light'; save(); }}>Light</button>
       <button type="button" aria-pressed={S.dark === 'dark'} onclick={() => { S.dark = 'dark'; save(); }}>Dark</button>
     </div>
-    <button type="button" class="linkBtn themesLink" onclick={() => ongarden?.()}>Themes in the Garden ›</button>
+    <button type="button" class="linkBtn themesLink" onclick={() => open('look', 'gThemes')}>More themes ›</button>
   </div>
 
   <div class="set">

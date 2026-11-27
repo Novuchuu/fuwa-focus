@@ -202,7 +202,7 @@
         </div>
         <ul class="how">
           <li><span class="ic t" aria-hidden="true">⏱</span><span><b>Press start</b><small>I'll sit with you until the time is up. Put your phone face down if you like.</small></span></li>
-          <li><span class="ic p" aria-hidden="true">✿</span><span><b>Earn petals</b><small>Every minute becomes a petal for your garden. Just for fun, no pressure.</small></span></li>
+          <li><span class="ic p" aria-hidden="true">✿</span><span><b>Earn petals</b><small>Every minute becomes a petal. Just for fun, no pressure.</small></span></li>
           <li><span class="ic n" aria-hidden="true">📓</span><span><b>Jot it down</b><small>Afterwards, write one thing you want to remember. I might bring it back later!</small></span></li>
         </ul>
         <div class="cta"><button type="button" class="btn big" onclick={next}>Got it</button></div>

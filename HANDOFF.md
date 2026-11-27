@@ -13,6 +13,15 @@ Written so that anyone picking this up, you or an assistant, can continue withou
 | Version control | Private GitHub repo `Novuchuu/fuwa-focus` (22 Nov 2026). The PC folder itself is not a git checkout; changes are pushed from a copy. Releases are tagged `v<version>`, see `RELEASING.md`. |
 | Payments | None, on purpose: the app is free and stays free (decided 19 Nov 2026). The app talks to no server: the only network use is "add a sound from a link" and syncing with a paired device on the same Wi-Fi. |
 
+## Changed on 27 November 2026
+
+- **Garden is now Settings → Personalize** (`PersonalizePage.svelte`, was `GardenPanel.svelte`). Four tabs now:
+  Timer · Habits · Notebook · Settings. Personalize is the first row in Settings; Dark mode's "More themes ›" opens
+  it at `#gThemes`. The petals and the Petals widget (still sends `open`/`shop`) open it through `settingsGo` in
+  `nav.svelte.ts`. Widget label is "Fuwa Focus · Petals".
+- **Edit habits calendars**: the S M T W T F S letters are gone. The month grid's class had been renamed to `.fCal`
+  in 0.4.1 while the markup kept `.cal`, so the grid lost its columns; the markup uses `.fCal` again.
+
 ## Changed on 26 November 2026
 
 - **Cursor jump** (`NoteComposer.svelte`): the autofocus `$effect` called `editor.focus()`, which reads the text, so
