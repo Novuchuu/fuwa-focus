@@ -5,6 +5,10 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+### Added
+- **Random note widget** (Android): a note from your notebooks, a different one each day. ↻ shows another one
+  right on the home screen; tapping the note opens the Notebook at it. Hidden notebooks are left out.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added

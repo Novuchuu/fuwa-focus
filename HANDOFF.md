@@ -15,6 +15,14 @@ Written so that anyone picking this up, you or an assistant, can continue withou
 
 ## Changed on 27 November 2026
 
+- **Random note widget** (`randomNote.ts`, `Widgets.kt RandomNoteWidget`, `res/layout/w_rnote*.xml`; option A on
+  `focus-random-note/options.png`, picked 27 Nov): `widgetSummary` adds `notes`, a handful of 8 notes for the day
+  (each note gets a day-seeded hash and the lowest win, so writing a note moves at most one in or out; hidden
+  notebooks and photo-only notes are left out). The widget picks one per day per widget and remembers it in
+  SharedPreferences `fuwa_random_note` (`id_<widget>`, `day_<widget>`, `note_<widget>`); a new day is noticed on the
+  30-minute redraw. ↻ is the `RANDOM_NOTE_NEXT` broadcast. A tap sends `notebook` with the note's id, and
+  `notebookGo` (`nav.svelte.ts`) opens its notebook at it. Kotlin compiled against android-all in the cloud; not
+  tried on a phone yet.
 - **Tasks** (`tasks.ts`, `TasksSection.svelte`, `TaskSheet.svelte`, `TimerPicker.svelte`): things to finish once, like
   "Lab 4", listed in All together above the habits. A task can belong to a habit (`Task.h`; new tasks start on
   None): its sessions then count for that habit and its notes go in that habit's notebook. The timer points at a

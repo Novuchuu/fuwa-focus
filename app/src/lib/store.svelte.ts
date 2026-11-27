@@ -8,6 +8,7 @@ import { prune, KEEP_SESSIONS, sundayOf, keyOf, addDays } from './together';
 import { KEEP_NOTES, NOTE_MAX, MEDIA_MAX, pickFor, fromOldQuestion, qKey } from './notes';
 import { activeHabits, currentWeek } from './habits';
 import { today, day } from './dates';
+import { notePool } from './randomNote';
 import { inApp, loadStateFile, pushBackup, pushWidget, saveStateFile, storageRoom } from './native';
 import { HABIT_COLORS, isColor, colorHex } from './colors';
 import { SKINS } from './skins';
@@ -564,7 +565,7 @@ export function widgetSummary() {
   const hour = new Date().getHours();
   const hi = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const allDone = habits.length > 0 && habits.every((h) => h.done);
-  return {
+  const out = {
     v: 2,
     d: td,
     min: S.log[td]?.min ?? 0,
@@ -577,9 +578,16 @@ export function widgetSummary() {
     hello: S.you ? `${hi}, ${S.you}` : hi,
     hello2: allDone ? 'All done today ✿' : next ? `${next.name} next?` : 'Gently does it ✿',
     pick: p ? { text: p.note.t.slice(0, 200), kind: p.kind, book: S.habits.find((h) => h.id === p.note.h)?.name ?? '' } : null,
+    /* The Random note widget's handful for today (randomNote.ts). */
+    notes: notePool(S.notes, S.habits, td),
     ...widgetHooks.timer()
   };
+  /* Long notebook names or long words can make it bigger than usual: drop notes until it fits the 16 KB cap. */
+  while (out.notes.length && new TextEncoder().encode(JSON.stringify(out)).length > WIDGET_ROOM) out.notes.pop();
+  return out;
 }
+/** What widgetSummary aims to stay under, leaving room below the bridge's 16 KB cap. */
+export const WIDGET_ROOM = 15 * 1024;
 
 /*
  * Saving is batched: a burst of changes (typing a note, ticking several days, a timer finishing) is written once,

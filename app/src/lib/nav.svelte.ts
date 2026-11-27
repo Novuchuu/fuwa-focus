@@ -9,3 +9,9 @@ export const homeTaps = $state({ timer: 0, habits: 0, notebook: 0, settings: 0 }
  * `at` is an element id on that page to scroll to. SettingsPanel takes it and clears it.
  */
 export const settingsGo = $state({ page: '', at: '' });
+
+/**
+ * Opening the Notebook at one note from elsewhere (the Random note widget): set `note` to its id and switch to
+ * the Notebook. NotebookPanel opens that note's notebook, scrolls to it, and clears this.
+ */
+export const notebookGo = $state({ note: '' });
