@@ -3,6 +3,10 @@ import { S, exportBackup, parseBackup, restoreBackup, sanitize } from '$lib/stor
 import { addAppTime, topApps } from '$lib/apps';
 
 describe('sanitize: saved data is treated as untrusted', () => {
+  it('turns the dropped flip calendar look back into the paper slip', () => {
+    expect(sanitize({ face: 'calendar' }).face).toBe('slip');
+    expect(sanitize({ face: 'ribbon' }).face).toBe('ribbon');
+  });
   it('returns safe defaults for junk', () => {
     for (const junk of [null, 42, 'x', [], { habits: 'nope' }]) {
       const s = sanitize(junk);
