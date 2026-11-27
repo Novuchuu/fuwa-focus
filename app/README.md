@@ -48,7 +48,7 @@ Android needs Android Studio with the SDK and NDK:
     COMPANIONS.md              how to add a built-in companion pack (npm run new-companion)
     src/lib/mine.svelte.ts     companions and sounds people make in the app: files in IndexedDB, picture and
                                sound checks, and face() / pose() / linesOf() / speak() for any companion
-    src/lib/CompanionMaker.svelte  the Make your own form in the Garden
+    src/lib/CompanionMaker.svelte  the Make your own form in Personalize
     src/lib/DurationRibbon.svelte  the Simple timer's length slider
     src/lib/share.ts           .fuwa files (share a companion or sound) and backups with pictures and sounds;
                                everything opened is checked again
@@ -64,7 +64,7 @@ Android needs Android Studio with the SDK and NDK:
     src/lib/colors.ts, ColorPick.svelte   the eight habit colours and the picker in a habit's Edit form
     src/lib/GoalFields.svelte  the "how often + minutes" fields shared by the habit forms
     src/lib/dates.ts           date keys, the current week, clock text
-    src/lib/GardenPanel.svelte Garden tab: themes, companions, sounds, and adding your own
+    src/lib/PersonalizePage.svelte Settings → Personalize: themes, companions, sounds, and adding your own
     src/lib/Onboarding.svelte  first-run question (one habit, or skip)
     src/lib/native.ts          notifications, widget data, and the desktop window (title, keep on top);
                                does nothing in a plain browser

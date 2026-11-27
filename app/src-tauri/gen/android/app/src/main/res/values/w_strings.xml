@@ -5,7 +5,7 @@
   <string name="w_start_desc">Your companion suggests what\'s next, with start buttons.</string>
   <string name="w_today_label">Fuwa Focus · Today</string>
   <string name="w_today_desc">How many habits are done today.</string>
-  <string name="w_garden_label">Fuwa Focus · Garden</string>
+  <string name="w_garden_label">Fuwa Focus · Petals</string>
   <string name="w_garden_desc">Your petals.</string>
   <string name="w_session_label">Fuwa Focus · Session</string>
   <string name="w_session_desc">Time left in a running session, with pause.</string>

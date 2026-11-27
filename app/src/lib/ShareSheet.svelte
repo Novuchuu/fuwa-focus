@@ -61,7 +61,7 @@
       {/if}
       <div><dt>Size</dt><dd>{sizeText(out.bytes)}</dd></div>
     </dl>
-    <p class="sub">Your friend opens <b>{out.file}</b> in Fuwa Focus: Garden, Open a file.</p>
+    <p class="sub">Your friend opens <b>{out.file}</b> in Fuwa Focus: Settings, Personalize, Open a shared file.</p>
     {#if kind === 'companion'}<p class="sub">Only share pictures and recordings you're allowed to share.</p>{/if}
   {:else if !msg}
     <p class="sub">Getting the file ready…</p>

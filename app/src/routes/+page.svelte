@@ -9,7 +9,6 @@
   import { setReminder, keepOnTop, inApp, pcCloseToTray } from '$lib/native';
   import TimerPanel from '$lib/TimerPanel.svelte';
   import HabitsPanel from '$lib/HabitsPanel.svelte';
-  import GardenPanel from '$lib/GardenPanel.svelte';
   import SettingsPanel from '$lib/SettingsPanel.svelte';
   import NotebookPanel from '$lib/NotebookPanel.svelte';
   import NavIcon from '$lib/NavIcon.svelte';
@@ -20,19 +19,19 @@
   import HoldMenu from '$lib/HoldMenu.svelte';
   import { NEWS_VERSION } from '$lib/whatsNew';
   import { startSyncHost, autoSyncNow, startAutoSync, sync, updateFromPc, newestElsewhere, olderElsewhere } from '$lib/syncRun.svelte';
-  import { homeTaps } from '$lib/nav.svelte';
+  import { homeTaps, settingsGo } from '$lib/nav.svelte';
   import { updateInfo, updateStart, onPhone, appDrawn } from '$lib/native';
   import { flushSave } from '$lib/store.svelte';
   import { compact } from '$lib/fmt';
   import Onboarding from '$lib/Onboarding.svelte';
   import { pose, loadMine, face } from '$lib/mine.svelte';
 
-  type Tab = 'timer' | 'habits' | 'notebook' | 'shop' | 'settings';
-  const TABS: [Tab, string][] = [['timer', 'Timer'], ['habits', 'Habits'], ['notebook', 'Notebook'], ['shop', 'Garden'], ['settings', 'Settings']];
+  type Tab = 'timer' | 'habits' | 'notebook' | 'settings';
+  const TABS: [Tab, string][] = [['timer', 'Timer'], ['habits', 'Habits'], ['notebook', 'Notebook'], ['settings', 'Settings']];
   let tab = $state<Tab>('timer');
   /* The phone's back gesture: from any other tab back to the Timer; from the Timer it leaves the app. */
   backStep(() => tab !== 'timer', () => (tab = 'timer'));
-  /* On a wide window the timer and habits sit side by side, so the top bar offers Habits and Garden only. */
+  /* On a wide window the timer and habits sit side by side, so the top bar leaves the Timer out. */
   let wide = $state(false);
   /* True when another window of the app is already running. Two clocks saving over each other would lose sessions, so this one stands down. */
   let other = $state(false);
@@ -114,7 +113,13 @@
       tab = 'timer';
       if (T.mode !== 'focus') skip();
     } else if (a.act === 'notebook') tab = 'notebook';
+    /* The Petals widget still asks for 'shop', the tab Personalize used to be. */
+    else if (a.act === 'open' && a.arg === 'shop') openPersonalize();
     else if (a.act === 'open') tab = (TABS.find(([id]) => id === a.arg)?.[0] ?? 'timer') as Tab;
+  }
+  function openPersonalize() {
+    settingsGo.page = 'look';
+    tab = 'settings';
   }
   /* The saved data is read in first (a file in the app's folder; see store.svelte.ts), then everything starts. */
   onMount(() => {
@@ -268,7 +273,7 @@
           {/each}
         </nav>
         <!-- Petals have their own spot after the tabs. Big numbers are shortened (1.4k); the exact number is in the label. -->
-        <button class="petals" type="button" title="{S.petals.toLocaleString()} petals, earned by focusing. Opens the Garden." aria-label="{S.petals.toLocaleString()} petals. Open the Garden" onclick={() => (tab = 'shop')}><NavIcon name="petal" /><span>{compact(S.petals)}</span></button>
+        <button class="petals" type="button" title="{S.petals.toLocaleString()} petals, earned by focusing. Opens Personalize." aria-label="{S.petals.toLocaleString()} petals. Open Personalize" onclick={openPersonalize}><NavIcon name="petal" /><span>{compact(S.petals)}</span></button>
       </header>
       {#if offer && showNewer}
         {@const upd = offer.from && sync.update?.id === offer.from.id ? sync.update : null}
@@ -301,8 +306,7 @@
         {#if onScreen('timer')}<TimerPanel />{/if}
         {#if onScreen('habits')}<HabitsPanel ontimer={() => (tab = 'timer')} />{/if}
         {#if onScreen('notebook')}<NotebookPanel />{/if}
-        {#if onScreen('shop')}<GardenPanel />{/if}
-        {#if onScreen('settings')}<SettingsPanel ongarden={() => { tab = 'shop'; setTimeout(() => document.getElementById('gThemes')?.scrollIntoView({ block: 'start' }), 60); }} />{/if}
+        {#if onScreen('settings')}<SettingsPanel />{/if}
       </div>
       <SyncSheets bind:link={pairLink} />
       <SyncToast />

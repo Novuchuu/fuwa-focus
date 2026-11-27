@@ -22,7 +22,7 @@ export interface Companion {
   id: string;
   name: string;
   desc: string;
-  /** Position in the Garden; lower comes first. Leave it out to be listed after the others, by name. */
+  /** Position in Personalize; lower comes first. Leave it out to be listed after the others, by name. */
   order?: number;
   /** The sound they make. See audio.ts for the kinds of timbre. */
   sound: Timbre;

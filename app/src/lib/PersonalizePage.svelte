@@ -173,7 +173,8 @@
   }
 </script>
 
-<section class="panel" id="p-shop" aria-label="Garden">
+<!-- Settings → Personalize: themes, companions and sounds. -->
+<div class="personalize">
   <input bind:this={openIn} type="file" hidden onchange={openFile} />
   {#if makingTheme}
     <ThemeMaker id={makingTheme.id} ondone={() => (makingTheme = null)} />
@@ -333,4 +334,8 @@
   {#if sharing}
     <ShareSheet kind={sharing.kind} id={sharing.id} onclose={() => (sharing = null)} />
   {/if}
-</section>
+</div>
+
+<style>
+  .personalize{display:flex;flex-direction:column;gap:16px}
+</style>

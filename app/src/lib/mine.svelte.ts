@@ -387,7 +387,7 @@ export const lookExists = (look: string): boolean => isBuiltIn(look) || !!myComp
 
 /**
  * Who keeps you company right now: the habit's own companion while that habit is picked on the Timer screen,
- * otherwise your usual one (chosen in the Garden). A habit companion that no longer exists falls back too.
+ * otherwise your usual one (chosen in Personalize). A habit companion that no longer exists falls back too.
  */
 export function activeLook(): string {
   const h = S.link ? S.habits.find((x) => x.id === S.link) : undefined;

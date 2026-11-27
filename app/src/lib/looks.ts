@@ -18,7 +18,7 @@ export const COMPANIONS: Companion[] = Object.values(found)
   .map((m) => m.default)
   .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
 
-/** One entry in the Garden: a companion, or one of their outfits (`base` names the companion). */
+/** One entry in Personalize: a companion, or one of their outfits (`base` names the companion). */
 export interface Look extends Outfit {
   base?: string;
 }

@@ -1,11 +1,11 @@
 # Adding a companion pack
 
 This page is for packs that ship with the app. Anyone using the app can also make their own companion in
-the Garden (Make your own): a picture, their own lines and voice clips, stored on their device. That is
+Settings → Personalize (Make your own): a picture, their own lines and voice clips, stored on their device. That is
 `CompanionMaker.svelte` and `mine.svelte.ts`.
 
 A companion is one file plus one folder of images. Nothing else in the app needs to change: packs are
-found automatically and show up in the Garden.
+found automatically and show up in Personalize.
 
     src/lib/companions/<id>.ts     name, price, sound and everything they say
     static/mascot/<id>/            seven images
@@ -34,7 +34,7 @@ found automatically and show up in the Garden.
    The faces are shown in a small circle, so keep the head centred and filling most of the square.
 
 3. Edit `src/lib/companions/yuki.ts`:
-   - `name` and `desc` are what the Garden shows.
+   - `name` and `desc` are what Personalize shows.
    - `sound` is the little tune they play. `kind` is `pluck`, `flute` or `mew`; `base` is the pitch in Hz.
    - `lines` has three phrases for each of eight moments. They are used in turn. Keep each to 52
      characters or fewer. The moments are described at the top of `src/lib/lines.ts`.
