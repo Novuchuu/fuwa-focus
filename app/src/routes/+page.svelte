@@ -19,7 +19,7 @@
   import HoldMenu from '$lib/HoldMenu.svelte';
   import { NEWS_VERSION } from '$lib/whatsNew';
   import { startSyncHost, autoSyncNow, startAutoSync, sync, updateFromPc, newestElsewhere, olderElsewhere } from '$lib/syncRun.svelte';
-  import { homeTaps, settingsGo } from '$lib/nav.svelte';
+  import { homeTaps, notebookGo, settingsGo } from '$lib/nav.svelte';
   import { updateInfo, updateStart, onPhone, appDrawn } from '$lib/native';
   import { flushSave } from '$lib/store.svelte';
   import { compact } from '$lib/fmt';
@@ -112,7 +112,11 @@
     } else if (a.act === 'skip') {
       tab = 'timer';
       if (T.mode !== 'focus') skip();
-    } else if (a.act === 'notebook') tab = 'notebook';
+    } else if (a.act === 'notebook') {
+      /* The Random note widget sends the note's id: open its notebook at it. */
+      if (a.arg) notebookGo.note = a.arg;
+      tab = 'notebook';
+    }
     /* The Petals widget still asks for 'shop', the tab Personalize used to be. */
     else if (a.act === 'open' && a.arg === 'shop') openPersonalize();
     else if (a.act === 'open') tab = (TABS.find(([id]) => id === a.arg)?.[0] ?? 'timer') as Tab;

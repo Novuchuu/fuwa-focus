@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Random note (Widgets.kt RandomNoteWidget). Redrawn every 30 minutes, which is how a new day's note arrives. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:minWidth="110dp" android:minHeight="110dp"
+  android:targetCellWidth="4" android:targetCellHeight="2"
+  android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000"
+  android:initialLayout="@layout/w_rnote" android:previewLayout="@layout/w_rnote_preview" android:previewImage="@drawable/w_rnote_preview_img"
+  android:description="@string/w_rnote_desc" android:widgetCategory="home_screen" />

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { backStep } from './back.svelte';
   import { hold, held, moveTo, idsOf, putInOrder, type HoldItem, type HoldOpts } from './hold.svelte';
-  import { homeTaps } from './nav.svelte';
+  import { homeTaps, notebookGo } from './nav.svelte';
   import { slide } from 'svelte/transition';
   import { S, save } from './store.svelte';
   import { clock } from './clock.svelte';
@@ -114,6 +114,16 @@
       taps = homeTaps.notebook;
       goHome();
     }
+  });
+  /* The Random note widget opens the notebook at its note. */
+  $effect(() => {
+    const id = notebookGo.note;
+    if (!id) return;
+    untrack(() => {
+      notebookGo.note = '';
+      const n = S.notes.find((x) => x.id === id);
+      if (n) openBook(noteBook(n), n.id);
+    });
   });
   const bookName = (b: string) => (b ? (S.habits.find((h) => h.id === b)?.name ?? 'Notebook') : 'Loose notes');
   const bookColor = (b: string) => {

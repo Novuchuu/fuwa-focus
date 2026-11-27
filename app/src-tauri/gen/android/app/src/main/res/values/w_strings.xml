@@ -17,4 +17,6 @@
   <string name="w_quick_desc">One tap starts a focus session.</string>
   <string name="w_hello_label">Fuwa Focus · Hana says</string>
   <string name="w_hello_desc">A tiny hello from your companion.</string>
+  <string name="w_rnote_label">Fuwa Focus · Random note</string>
+  <string name="w_rnote_desc">A different note from your notebook each day.</string>
 </resources>

@@ -17,6 +17,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -32,13 +33,14 @@ import java.util.Date
  * A tap opens the app with an action (WidgetActions.kt), which the page carries out. Nothing here talks to
  * the network or reads anything else.
  *
- * Eight widgets: Start, Today, Garden, Session, Week, Notebook, Quick start, Hana says.
+ * Nine widgets: Start, Today, Garden, Session, Week, Notebook, Quick start, Hana says, Random note.
  * Each is a provider class at the bottom, listed in AndroidManifest.xml with its res/xml/w_*_info.xml.
  */
 internal object FuwaWidgets {
   val PROVIDERS: List<Class<out AppWidgetProvider>> = listOf(
     StartWidget::class.java, TodayWidget::class.java, GardenWidget::class.java, SessionWidget::class.java,
-    WeekWidget::class.java, NoteWidget::class.java, QuickWidget::class.java, HelloWidget::class.java
+    WeekWidget::class.java, NoteWidget::class.java, QuickWidget::class.java, HelloWidget::class.java,
+    RandomNoteWidget::class.java
   )
 
   /** The summary, or null before the app has written one. The newest copy wins if both places exist. */
@@ -184,11 +186,13 @@ internal object FuwaWidgets {
 /** Shared by all eight: read the summary once, draw each placed copy. */
 abstract class FuwaWidget : AppWidgetProvider() {
   abstract fun build(ctx: Context, d: JSONObject?): RemoteViews
+  /** For a widget whose drawing depends on which copy it is (Random note); most don't care. */
+  open fun buildFor(ctx: Context, d: JSONObject?, id: Int): RemoteViews = build(ctx, d)
 
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
     val d = FuwaWidgets.read(ctx)
     for (id in ids) {
-      try { mgr.updateAppWidget(id, build(ctx, d)) } catch (e: Exception) { /* leave the last good drawing */ }
+      try { mgr.updateAppWidget(id, buildFor(ctx, d, id)) } catch (e: Exception) { /* leave the last good drawing */ }
     }
   }
 }
@@ -356,5 +360,116 @@ class HelloWidget : FuwaWidget() {
     v.setTextViewText(R.id.w_sub, d?.optString("hello2")?.takeIf { it.isNotEmpty() } ?: "Gently does it ✿")
     v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "open", "timer", 800))
     return v
+  }
+}
+
+/*
+ * Random note: one note from the notebooks, a new one each day. ↻ swaps in another straight away, on the home
+ * screen. Tapping the note opens the app at it.
+ *
+ * The page hands over a handful of notes in widget.json ("notes", from src/lib/randomNote.ts, the same handful
+ * all day). Which one this widget shows, and on which day it was picked, is kept here in the widget's own small
+ * settings file, per widget, so two Random note widgets can show different notes. When the day changes (the
+ * widget is redrawn at least every 30 minutes) a different note is picked.
+ */
+class RandomNoteWidget : FuwaWidget() {
+  companion object {
+    const val NEXT = "app.fuwafocus.RANDOM_NOTE_NEXT"
+    private const val PREFS = "fuwa_random_note"
+  }
+
+  private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+  private fun todayKey(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(Date())
+
+  private fun pool(d: JSONObject?): List<JSONObject> {
+    val a = d?.optJSONArray("notes") ?: return emptyList()
+    return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("id").isNotEmpty() && it.optString("t").isNotEmpty() }
+  }
+
+  /** Today's note for this widget: the one already picked today if it's still there, otherwise a new pick. */
+  private fun current(ctx: Context, d: JSONObject?, id: Int, next: Boolean): JSONObject? {
+    val notes = pool(d)
+    if (notes.isEmpty()) return null
+    val p = prefs(ctx)
+    val shown = p.getString("id_$id", "") ?: ""
+    val today = todayKey()
+    if (!next && p.getString("day_$id", "") == today) {
+      /* Today's note stays all day: from the newest summary when it's there (its words may have been edited),
+         otherwise the copy kept when it was picked. */
+      notes.firstOrNull { it.optString("id") == shown }?.let { return it }
+      try { return JSONObject(p.getString("note_$id", "") ?: "") } catch (e: Exception) { }
+    }
+    /* Something other than what was on screen, when there is a choice. */
+    val choices = notes.filter { it.optString("id") != shown }.ifEmpty { notes }
+    val pick = choices[kotlin.random.Random.nextInt(choices.size)]
+    p.edit().putString("id_$id", pick.optString("id")).putString("day_$id", today).putString("note_$id", pick.toString()).apply()
+    return pick
+  }
+
+  override fun build(ctx: Context, d: JSONObject?): RemoteViews = buildFor(ctx, d, 0)
+
+  override fun buildFor(ctx: Context, d: JSONObject?, id: Int): RemoteViews = draw(ctx, d, id, false)
+
+  private fun draw(ctx: Context, d: JSONObject?, id: Int, next: Boolean): RemoteViews {
+    val v = RemoteViews(ctx.packageName, R.layout.w_rnote)
+    val n = current(ctx, d, id, next)
+    if (n == null) {
+      v.setTextViewText(R.id.w_title, "Your notebook")
+      v.setViewVisibility(R.id.w_when, View.GONE)
+      v.setTextViewText(R.id.w_text, "Your notes show up here.")
+      v.setViewVisibility(R.id.w_next, View.GONE)
+      v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "notebook", "", 900))
+      return v
+    }
+    val book = n.optString("b")
+    v.setTextViewText(R.id.w_title, book.ifEmpty { "Loose notes" })
+    val day = dayText(n.optString("d"))
+    v.setViewVisibility(R.id.w_when, if (day.isEmpty()) View.GONE else View.VISIBLE)
+    v.setTextViewText(R.id.w_when, "· $day")
+    v.setTextViewText(R.id.w_text, n.optString("t"))
+    v.setInt(R.id.w_text, "setMaxLines", lines(ctx, id))
+    v.setViewVisibility(R.id.w_next, if (pool(d).size > 1) View.VISIBLE else View.GONE)
+    /* ↻ comes back here (not to the app): a broadcast to this widget only, which can't be sent from outside. */
+    val again = Intent(ctx, RandomNoteWidget::class.java).apply {
+      action = NEXT
+      putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+    }
+    v.setOnClickPendingIntent(R.id.w_next, PendingIntent.getBroadcast(ctx, 100_000 + id, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+    /* Each widget's tap carries its own note, so each gets its own request code. */
+    v.setOnClickPendingIntent(R.id.w_root, FuwaWidgets.open(ctx, "notebook", n.optString("id"), 200_000 + id))
+    return v
+  }
+
+  /** "12 Oct", or "12 Oct 2025" from another year. */
+  private fun dayText(key: String): String = try {
+    val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(key) ?: return ""
+    val sameYear = key.take(4) == todayKey().take(4)
+    java.text.SimpleDateFormat(if (sameYear) "d MMM" else "d MMM yyyy", java.util.Locale.getDefault()).format(date)
+  } catch (e: Exception) { "" }
+
+  /** How many lines of the note fit: more when the widget is made taller. */
+  private fun lines(ctx: Context, id: Int): Int {
+    val h = if (id == 0) 0 else AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+    return if (h <= 0) 3 else ((h - 64) / 21).coerceIn(2, 12)
+  }
+
+  override fun onReceive(ctx: Context, intent: Intent) {
+    if (intent.action == NEXT) {
+      val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+      if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+      try { AppWidgetManager.getInstance(ctx).updateAppWidget(id, draw(ctx, FuwaWidgets.read(ctx), id, true)) } catch (e: Exception) { }
+      return
+    }
+    super.onReceive(ctx, intent)
+  }
+
+  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: Bundle) {
+    try { mgr.updateAppWidget(id, buildFor(ctx, FuwaWidgets.read(ctx), id)) } catch (e: Exception) { }
+  }
+
+  override fun onDeleted(ctx: Context, ids: IntArray) {
+    val e = prefs(ctx).edit()
+    for (id in ids) e.remove("id_$id").remove("day_$id").remove("note_$id")
+    e.apply()
   }
 }
