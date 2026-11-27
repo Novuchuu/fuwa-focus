@@ -141,20 +141,10 @@
   </div>
 
   <div class="set">
-    <span class="lab" id="darkSet">Dark mode</span>
-    <div class="seg darkSeg" role="group" aria-labelledby="darkSet">
-      <button type="button" aria-pressed={S.dark === 'auto'} onclick={() => { S.dark = 'auto'; save(); }}>Follow {onPhone() ? 'phone' : 'device'}</button>
-      <button type="button" aria-pressed={S.dark === 'light'} onclick={() => { S.dark = 'light'; save(); }}>Light</button>
-      <button type="button" aria-pressed={S.dark === 'dark'} onclick={() => { S.dark = 'dark'; save(); }}>Dark</button>
-    </div>
-    <button type="button" class="linkBtn themesLink" onclick={() => open('look', 'gThemes')}>More themes ›</button>
-  </div>
-
-  <div class="set">
     <span class="lab" id="faceSet">Timer look</span>
     <!-- Each look as a small preview of the Timer; the one in use is ticked. -->
     <div class="facePick" role="group" aria-labelledby="faceSet">
-      {#each [['slip', 'Paper slip'], ['calendar', 'Flip calendar'], ['ribbon', 'Bookmark'], ['window', 'Round window'], ['flowers', 'Flowers']] as const as [f, name] (f)}
+      {#each [['slip', 'Paper slip'], ['ribbon', 'Bookmark'], ['window', 'Round window'], ['flowers', 'Flowers']] as const as [f, name] (f)}
         <button type="button" class="faceOpt" aria-pressed={S.face === f} onclick={() => { S.face = f; save(); }}>
           <span class="facePrev" aria-hidden="true"><span class="facePrevIn"><TimerFace face={f} k="集中" clock="25:00" label="Focus" share={0.4} live={false} /></span></span>
           <span class="faceName">{#if S.face === f}✓ {/if}{name}</span>

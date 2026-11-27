@@ -21,16 +21,6 @@
     <span class="dots">•••</span>
   </div>
 </div>
-{:else if face === 'calendar'}
-<!-- A desk flip calendar: rings on top, the mode on the coloured band, the minutes as the big date. -->
-<div class="slipStage">
-  <div class="flipCal">
-    <span class="fcRings" aria-hidden="true"><i></i><i></i></span>
-    <span class="fcBand">{k}<small>{label}</small></span>
-    <span class="fcPage" role={live ? 'timer' : undefined}><b>{clock.split(':')[0]}</b><span>:{clock.split(':')[1] ?? '00'}</span>{#if share !== null}<span class="slipBar" aria-hidden="true"><i style="width:{share * 100}%"></i></span>{/if}</span>
-    <span class="fcUnder" aria-hidden="true"></span>
-  </div>
-</div>
 {:else if face === 'ribbon'}
 <!-- A bookmark ribbon: the mode down the ribbon, the time below it, filling from the top as it goes. -->
 <div class="slipStage">
