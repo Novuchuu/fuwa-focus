@@ -545,7 +545,7 @@
         {/each}
       </div>
     {:else if !hiddenBooks.length}
-      <p class="sub small">Add a habit under Habits › Edit habits, and it gets a notebook here.</p>
+      <p class="sub small">Add a habit under Habits › Edit, and it gets a notebook here.</p>
     {/if}
     {#if hiddenBooks.length}<button type="button" class="linkBtn alone" onclick={() => goHome({ kind: 'hidden' })}>Hidden notebooks · {hiddenBooks.length} ›</button>{/if}
     {#if S.notes.length}<ExportNotes books={exportAll} all={true} name="All notes" />{/if}
