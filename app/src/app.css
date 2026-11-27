@@ -62,8 +62,7 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;
 .petals .petalFill{fill:color-mix(in srgb,var(--mark) 30%,transparent)}
 /* The top bar: each tab is an icon with its name under it; the open one is green with a line under it. */
 .tabs{display:flex;gap:0;min-width:0;flex:1}
-.tabs button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:6px 2px 5px;min-height:52px;color:var(--ink-soft);font-family:inherit;font-size:.7rem;border-bottom:2px solid transparent}
-.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;border:0;padding:6px 2px 5px;min-height:52px;color:var(--ink-soft);font-family:inherit;font-size:.7rem;border-bottom:2px solid transparent}
 .tabs button[aria-current="page"]{color:var(--accent);font-weight:700;border-bottom-color:var(--accent)}
 .navIcon{flex:none}
 @media (max-width:359px){header{gap:4px}.tabs button{font-size:.62rem}.petals{min-width:44px;padding-left:6px}}
