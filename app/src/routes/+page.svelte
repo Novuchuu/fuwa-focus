@@ -273,7 +273,7 @@
       <header>
         <nav class="tabs" aria-label="Sections">
           {#each TABS as [id, label]}
-            <button data-tab={id} aria-current={tab === id || (wide && id === 'habits' && tab === 'timer') ? 'page' : undefined} onclick={() => (tab === id ? homeTaps[id]++ : (tab = id))}><NavIcon name={id} /><span>{label}</span></button>
+            <button data-tab={id} aria-current={tab === id || (wide && id === 'habits' && tab === 'timer') ? 'page' : undefined} aria-label={label} title={label} onclick={() => (tab === id ? homeTaps[id]++ : (tab = id))}><NavIcon name={id} /></button>
           {/each}
         </nav>
         <!-- Petals have their own spot after the tabs. Big numbers are shortened (1.4k); the exact number is in the label. -->
