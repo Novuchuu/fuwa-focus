@@ -5,6 +5,20 @@ the newest release is at the top.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-27
+
+### Changed
+- **Personalize is in Settings.** The Garden tab is gone: themes, companions, sounds and Shared with you are in
+  Settings → Personalize, the first row. The top bar is Timer · Habits · Notebook · Settings. The petals and the
+  Petals widget open Personalize.
+
+### Added
+- **Scan a code** next to Show a code on a phone opens the camera to scan another device's pairing code.
+
+### Fixed
+- The month calendars in Edit habits line up in columns again (they hadn't since 0.4.1), without the weekday
+  letters.
+
 ## [0.5.0] - 2026-11-26
 
 ### Fixed
@@ -29,7 +43,6 @@ the newest release is at the top.
   Paired devices show 📱 or 🖥 for what they are. Phones answer sync while the app is open, so every device syncs
   with whichever others are on the Wi-Fi, and changes travel across all of them like a mesh. A sync that runs
   into another one already going is turned away and tried again later.
-- **Scan a code** next to Show a code on a phone opens the camera to scan another device's pairing code.
 - Less explaining text on the phone's pairing screens and in "Pair with …?".
 
 ## [0.4.2] - 2026-11-24
@@ -193,6 +206,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.6.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.5.0
 [0.4.2]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.2
 [0.4.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.1
