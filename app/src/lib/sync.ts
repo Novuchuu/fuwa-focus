@@ -19,7 +19,7 @@
  * device can be combined into one first (combineHabits), keeping every session, note and chapter.
  *
  * Some settings belong to the device and never sync: the running timer, dark mode, the app icon, the lock-screen
- * timer, desktop-only options, the daily reminder, which habit the timer is linked to, flip-to-focus and the
+ * timer, desktop-only options, the daily reminder, which habit or task the timer is linked to, flip-to-focus and the
  * sound settings.
  */
 import type { AppState, Session } from './types';
@@ -43,6 +43,7 @@ export const DEVICE_ONLY = [
   'apps',
   'remind',
   'link',
+  'task',
   'flip',
   'sound'
 ] as const;

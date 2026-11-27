@@ -1,4 +1,4 @@
-import type { Answer, AppState, Chapter, Habit, Mode, MyCompanion, MyOutfit, MySound, MyTheme, Moved, Note, NoteMedia, SavedTimer, Session, Trashed } from './types';
+import type { Answer, AppState, Chapter, Habit, Mode, MyCompanion, MyOutfit, MySound, MyTheme, Moved, Note, NoteMedia, SavedTimer, Session, Task, Trashed } from './types';
 import { isHex, isDark } from './themes';
 import { ICONS } from './icons';
 import { KEEP_TRASH, stillKept, trashedHabitIds } from './trash';
@@ -27,6 +27,8 @@ function defaults(): AppState {
     dur: { focus: 25, short: 5, long: 15 },
     habits: [],
     link: '',
+    tasks: [],
+    task: '',
     flip: false,
     count: 0,
     log: {},
@@ -381,6 +383,22 @@ function looks(raw: Record<string, unknown>, skin: string, themes: MyTheme[]): P
   };
 }
 
+/** Tasks: a name, the habit they belong to if it still exists (followed when it was merged into another), and when done. */
+function cleanTasks(v: unknown, habitIds: Set<string>, moved: Record<string, { to: string }>): Task[] {
+  const seen = new Set<string>();
+  return list(v, 500)
+    .filter(isObj)
+    .flatMap((x) => {
+      const id = str(x.id, 40);
+      const name = cleanName(x.name, NAME.habit);
+      if (!id || !name || seen.has(id)) return [];
+      seen.add(id);
+      let h = str(x.h, 40);
+      for (let n = 0; n < 20 && h && moved[h] && !habitIds.has(h); n++) h = moved[h].to;
+      return [{ id, name, h: habitIds.has(h) ? h : '', at: int(x.at, 0, 8_000_000_000_000, 0), done: int(x.done, 0, 8_000_000_000_000, 0) }];
+    });
+}
+
 export function sanitize(raw: unknown): AppState {
   const d = defaults();
   if (!isObj(raw)) return d;
@@ -426,7 +444,8 @@ export function sanitize(raw: unknown): AppState {
         let id = str(x.id, 40) || 's' + at.toString(36) + (i % 36).toString(36);
         while (seenSessions.has(id)) id += 'x';
         seenSessions.add(id);
-        return { id, h: str(x.h, 40), at, m: int(x.m, 0, 1440, 0), added: bool(x.added, false) };
+        const t = str(x.t, 40);
+        return { id, h: str(x.h, 40), at, m: int(x.m, 0, 1440, 0), added: bool(x.added, false), ...(t ? { t } : {}) };
       })
       .filter((x) => (x.h === '' || habitIds.has(x.h)) && x.at > 0 && x.at < Date.now() + 86_400_000 && x.m > 0)
       .sort((a, b) => a.at - b.at)
@@ -443,6 +462,8 @@ export function sanitize(raw: unknown): AppState {
   /* The picked habit may have been merged into another one (on another device): follow it there. */
   for (let n = 0; n < 20 && link && moved[link] && !habits.some((h) => h.id === link); n++) link = moved[link].to;
   const timerId = str(raw.timerId, 40);
+  const tasks = cleanTasks(raw.tasks, habitIds, moved);
+  const taskNow = str(raw.task, 40);
   const durOf = (m: Mode, max: number) => int(dur[m], 1, max, d.dur[m]);
   return {
     ...looks(raw, skin, mine.themes),
@@ -451,6 +472,8 @@ export function sanitize(raw: unknown): AppState {
     dur: { focus: durOf('focus', 180), short: durOf('short', 60), long: durOf('long', 90) },
     habits,
     link: habits.some((h) => h.id === link) ? link : '',
+    tasks,
+    task: tasks.some((t) => t.id === taskNow && !t.done) ? taskNow : '',
     flip: bool(raw.flip, d.flip),
     count: int(raw.count, 0, 100_000_000, 0),
     log,
