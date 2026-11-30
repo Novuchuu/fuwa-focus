@@ -9,6 +9,12 @@ the newest release is at the top.
 - **Random note widget** (Android): a note from your notebooks, a different one each day. ↻ shows another one
   right on the home screen; tapping the note opens the Notebook at it. Hidden notebooks are left out.
 
+### Fixed
+- Home-screen widgets move on to the new day at midnight by themselves. Before, Start, Today and Week still
+  showed yesterday's habits as done until the app was opened. The app now leaves the widgets the week ahead, a
+  quiet alarm redraws them just after midnight (also after a restart, an update, or a clock or time-zone change),
+  and Hana says greets you for the time it is now.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added

@@ -21,7 +21,10 @@ import org.json.JSONObject
 class FocusWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     for (id in ids) manager.updateAppWidget(id, render(context))
+    try { FuwaWidgets.scheduleMidnight(context) } catch (_: Exception) {}
   }
+
+  override fun onDisabled(context: Context) = FuwaWidgets.cancelMidnight(context)
 
   companion object {
     /** Redraw every placed widget. Called when the app goes to the background. */

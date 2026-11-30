@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -25,7 +26,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 
 /*
  * Fuwa Focus home-screen widgets. The page writes a small summary to widget.json (save_widget in
@@ -35,6 +39,9 @@ import java.util.Date
  *
  * Nine widgets: Start, Today, Garden, Session, Week, Notebook, Quick start, Hana says, Random note.
  * Each is a provider class at the bottom, listed in AndroidManifest.xml with its res/xml/w_*_info.xml.
+ *
+ * A new day needs no app: the summary also holds the next few days (`ahead`), read() swaps in the one for the
+ * date it is now, and a quiet alarm just after midnight (DayChange below) redraws everything.
  */
 internal object FuwaWidgets {
   val PROVIDERS: List<Class<out AppWidgetProvider>> = listOf(
@@ -43,12 +50,71 @@ internal object FuwaWidgets {
     RandomNoteWidget::class.java
   )
 
-  /** The summary, or null before the app has written one. The newest copy wins if both places exist. */
+  /** The summary as it should look today, or null before the app has written one. The newest copy wins if both places exist. */
   fun read(ctx: Context): JSONObject? {
     val found = listOf(File(ctx.dataDir, "widget.json"), File(ctx.filesDir, "widget.json"))
       .filter { it.isFile && it.length() in 1..(16 * 1024) }
       .maxByOrNull { it.lastModified() } ?: return null
-    return try { JSONObject(found.readText(Charsets.UTF_8)) } catch (e: Exception) { null }
+    return try { forToday(JSONObject(found.readText(Charsets.UTF_8))) } catch (e: Exception) { null }
+  }
+
+  /** Today on this phone, "2026-11-30". */
+  fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+  /**
+   * The summary was written on an earlier day (the app hasn't been opened since midnight): lay today's entry from
+   * `ahead` over it. Past the last one (a week or more away), at least nothing counts as done today. The greeting
+   * always follows the clock ("Good morning" in the morning, whenever it was written).
+   */
+  fun forToday(s: JSONObject): JSONObject {
+    val t = today()
+    if (s.optString("d") != t) {
+      val ahead = s.optJSONArray("ahead")
+      val entry = (0 until (ahead?.length() ?: 0)).mapNotNull { ahead!!.optJSONObject(it) }.firstOrNull { it.optString("d") == t }
+      if (entry != null) {
+        for (k in entry.keys()) s.put(k, entry.get(k))
+      } else {
+        s.put("d", t)
+        s.put("min", 0)
+        s.put("done", 0)
+        s.put("pick", JSONObject.NULL)
+        val habits = s.optJSONArray("habits") ?: JSONArray()
+        for (i in 0 until habits.length()) habits.optJSONObject(i)?.apply { put("done", false); put("today", 0) }
+        s.put("hello2", "Gently does it ✿")
+      }
+    }
+    if (s.has("you")) {
+      val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+      val hi = if (hour < 5) "Up late" else if (hour < 12) "Good morning" else if (hour < 18) "Good afternoon" else "Good evening"
+      val you = s.optString("you")
+      s.put("hello", if (you.isNotEmpty()) "$hi, $you" else hi)
+    }
+    return s
+  }
+
+  /**
+   * Ask Android to wake DayChange just after the next midnight. A plain RTC alarm doesn't wake a sleeping phone:
+   * it goes off the next time the phone is awake anyway, so it costs no battery. Setting it again replaces it.
+   */
+  fun scheduleMidnight(ctx: Context) {
+    val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val next = Calendar.getInstance().apply {
+      add(Calendar.DAY_OF_YEAR, 1)
+      set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 5); set(Calendar.MILLISECOND, 0)
+    }
+    am.set(AlarmManager.RTC, next.timeInMillis, midnightIntent(ctx))
+  }
+
+  /** No Fuwa Focus widget left on the home screen: no need for the alarm. */
+  fun cancelMidnight(ctx: Context) {
+    val mgr = AppWidgetManager.getInstance(ctx)
+    if ((PROVIDERS + FocusWidget::class.java).any { mgr.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }) return
+    (ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.cancel(midnightIntent(ctx))
+  }
+
+  private fun midnightIntent(ctx: Context): PendingIntent {
+    val i = Intent(ctx, DayChange::class.java).apply { action = DayChange.MIDNIGHT }
+    return PendingIntent.getBroadcast(ctx, 9002, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
 
   /** Redraw every placed widget (called when the app goes to the background). */
@@ -193,6 +259,27 @@ abstract class FuwaWidget : AppWidgetProvider() {
     val d = FuwaWidgets.read(ctx)
     for (id in ids) {
       try { mgr.updateAppWidget(id, buildFor(ctx, d, id)) } catch (e: Exception) { /* leave the last good drawing */ }
+    }
+    try { FuwaWidgets.scheduleMidnight(ctx) } catch (_: Exception) {}
+  }
+
+  override fun onDisabled(ctx: Context) = FuwaWidgets.cancelMidnight(ctx)
+}
+
+/**
+ * A new day (the midnight alarm), the clock or time zone changed, the phone restarted or the app was updated:
+ * redraw every widget for the day it is now, and set the next midnight alarm.
+ */
+class DayChange : BroadcastReceiver() {
+  companion object { const val MIDNIGHT = "app.fuwafocus.MIDNIGHT" }
+
+  override fun onReceive(ctx: Context, intent: Intent) {
+    when (intent.action) {
+      MIDNIGHT, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+        FocusWidget.refresh(ctx)
+        try { FuwaWidgets.refreshAll(ctx) } catch (_: Exception) {}
+        try { FuwaWidgets.scheduleMidnight(ctx) } catch (_: Exception) {}
+      }
     }
   }
 }
