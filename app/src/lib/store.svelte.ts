@@ -757,6 +757,9 @@ export async function saveNow(): Promise<boolean> {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   write();
+  /* The home-screen file too, so a sync (or a midnight finish in the middle of one) doesn't leave the widgets
+     on the previous summary. pushWidget waits and then reads the state as it is, which is this result. */
+  pushWidget(widgetSummary);
   await queue;
   return storage.ready && !storage.failed;
 }

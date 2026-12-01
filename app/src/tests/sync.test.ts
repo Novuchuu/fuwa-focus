@@ -152,4 +152,81 @@ describe('merge', () => {
     const b = Object.fromEntries(Object.entries(a).reverse()) as unknown as SyncData;
     expect(await fingerprint(a)).toBe(await fingerprint(b));
   });
+
+  const fri = '2026-11-27';
+  const sat = '2026-11-28';
+  const week = { '2026-11-23': 1, [fri]: 1 };
+  /** Friday's sync, then both devices log Saturday before the next one. */
+  function rolled(over: Partial<AppState> = {}) {
+    return part({
+      habits: [habit('h1', { min: { [fri]: 20 }, days: { ...week } })],
+      log: { [fri]: { min: 20, n: 1 } },
+      petals: 20,
+      count: 3,
+      lastBonus: fri,
+      ...over
+    });
+  }
+
+  it('adds a new day logged on both devices, and counts the long break from that day', () => {
+    const base = rolled();
+    const mine = rolled({
+      habits: [habit('h1', { min: { [fri]: 30, [sat]: 15 }, days: { ...week, [fri]: 2, [sat]: 1 } })],
+      log: { [fri]: { min: 30, n: 2 }, [sat]: { min: 15, n: 1 } },
+      sessions: [sess('local', new Date(2026, 10, 28, 0, 15).getTime(), 15)],
+      petals: 55,
+      count: 1,
+      lastBonus: sat
+    });
+    const theirs = rolled({
+      habits: [habit('h1', { min: { [fri]: 20, [sat]: 25 }, days: { ...week, [sat]: 1 } })],
+      log: { [fri]: { min: 20, n: 1 }, [sat]: { min: 25, n: 1 } },
+      sessions: [sess('pc', new Date(2026, 10, 28, 0, 5).getTime(), 25)],
+      petals: 55,
+      count: 1,
+      lastBonus: sat
+    });
+    const out = merge(base, mine, theirs);
+    /* Friday already in the base: only the new 10 minutes, not a second copy of the 20. */
+    expect(out.log[fri]).toEqual({ min: 30, n: 2 });
+    expect(out.habits[0].min[fri]).toBe(30);
+    expect(out.habits[0].days[fri]).toBe(2);
+    /* Saturday was on neither side at the last sync, so both sessions count. */
+    expect(out.log[sat]).toEqual({ min: 40, n: 2 });
+    expect(out.habits[0].min[sat]).toBe(40);
+    expect(out.habits[0].days[sat]).toBe(2);
+    expect(out.habits[0].days['2026-11-23']).toBe(1);
+    expect(out.petals).toBe(90);
+    expect(out.count).toBe(2);
+    expect(out.lastBonus).toBe(sat);
+    expect(out.sessions.map((s) => s.id)).toEqual(['pc', 'local']);
+  });
+
+  it('a midnight split during a sync is added to the other device’s new day, not dropped', () => {
+    const snapshot = rolled();
+    const now = rolled({
+      habits: [habit('h1', { min: { [fri]: 30, [sat]: 15 }, days: { ...week, [fri]: 2, [sat]: 1 } })],
+      log: { [fri]: { min: 30, n: 2 }, [sat]: { min: 15, n: 1 } },
+      sessions: [sess('split', new Date(2026, 10, 28, 0, 15).getTime(), 15)],
+      petals: 55,
+      count: 1,
+      lastBonus: sat
+    });
+    /* What was sent: the other device's Saturday, and none of the split (it had not finished yet). */
+    const merged = rolled({
+      habits: [habit('h1', { min: { [fri]: 20, [sat]: 25 }, days: { ...week, [sat]: 1 } })],
+      log: { [fri]: { min: 20, n: 1 }, [sat]: { min: 25, n: 1 } },
+      sessions: [sess('pc', new Date(2026, 10, 28, 0, 5).getTime(), 25)],
+      petals: 55,
+      count: 1,
+      lastBonus: sat
+    });
+    const out = merge(snapshot, now, merged);
+    expect(out.log[fri]).toEqual({ min: 30, n: 2 });
+    expect(out.log[sat]).toEqual({ min: 40, n: 2 });
+    expect(out.habits[0].days[sat]).toBe(2);
+    expect(out.habits[0].days['2026-11-23']).toBe(1);
+    expect(out.count).toBe(2);
+    expect(out.sessions.map((s) => s.id)).toEqual(['pc', 'split']);
+  });
 });

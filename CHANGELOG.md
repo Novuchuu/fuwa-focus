@@ -17,6 +17,9 @@ the newest release is at the top.
   showed yesterday's habits as done until the app was opened. The app now leaves the widgets the week ahead, a
   quiet alarm redraws them just after midnight (also after a restart, an update, or a clock or time-zone change),
   and Hana says greets you for the time it is now.
+- A new day reached on both devices while a sync is running (a session crossing midnight, or each device
+  logging that day before the next sync) keeps both devices' minutes and ticks. The week on the widgets still
+  counts each of those days once. The long-break count starts from the sessions on the new day.
 
 ## [0.6.0] - 2026-11-27
 

@@ -9,7 +9,9 @@
  * - Inside a matched item, each field is compared the same way, so a habit renamed on the phone and given a new
  *   colour on the PC ends up with both.
  * - Counts that only ever add up (minutes and ticks per day, the day's totals, petals) combine both sides' changes:
- *   30 minutes logged on the phone and 20 on the PC on the same day make 50.
+ *   30 minutes logged on the phone and 20 on the PC on the same day make 50. A day that was not in the base yet
+ *   (both devices crossed midnight, or each logged it before the next sync) adds the same way: there is no
+ *   shared part to subtract, and keeping only the larger number would drop the other device's time.
  * - Anything else changed on both sides keeps this device's value. Only one device does the merging (the phone,
  *   which starts every sync), and the PC takes the result, so both always end up identical.
  *
@@ -124,10 +126,12 @@ const countsInside = (path: string[]) =>
 const ORDER_BY: Record<string, string> = { sessions: 'at', trash: 'at', notes: 'at' };
 
 function mergeValue(b: unknown, m: unknown, t: unknown, path: string[]): unknown {
-  /* Counts add both sides' changes, even when both happen to reach the same number (one session each). */
+  /* Counts add both sides' changes, even when both happen to reach the same number (one session each).
+     No base number for this day (it did not exist at the last sync): nothing shared to subtract, so the two
+     sides sum. The larger one alone would throw away the other device's minutes. */
   if (typeof m === 'number' && typeof t === 'number' && additive(path)) {
-    if (typeof b !== 'number') return Math.max(m, t);
-    return Math.max(0, m + t - b);
+    const baseN = typeof b === 'number' ? b : 0;
+    return Math.max(0, m + t - baseN);
   }
   const counts = b !== undefined && countsInside(path) && (isObj(m) || Array.isArray(m));
   if (!counts && same(m, t)) return m;
@@ -321,6 +325,21 @@ export function combineHabits(theirs: SyncData, pairs: Record<string, string>): 
   return t;
 }
 
+/**
+ * Sessions toward the long break. On an ordinary day the count only grows, so both sides' additions combine.
+ * At midnight it starts again from 0: yesterday's count is not part of today. Once either side has moved
+ * `lastBonus` onto a newer day, add the sessions each side has on that day. Subtracting yesterday's count
+ * instead can land on 0 and drop today's session from the run of four.
+ */
+function mergedCount(base: SyncData, mine: SyncData, theirs: SyncData): number {
+  const newest = [base.lastBonus, mine.lastBonus, theirs.lastBonus].reduce((a, c) => (c > a ? c : a), '');
+  if (newest && newest !== base.lastBonus) {
+    const on = (d: SyncData) => (d.lastBonus === newest ? d.count : 0);
+    return on(mine) + on(theirs);
+  }
+  return Math.max(0, mine.count + theirs.count - (base.count || 0));
+}
+
 /** Combine base, mine and theirs into one. `base` is null when there is no shared base yet (see estimateBase). */
 export function merge(base: SyncData | null, mine: SyncData, theirs: SyncData, combined: string[] = []): SyncData {
   const b = base ?? estimateBase(mine, theirs, combined);
@@ -330,6 +349,8 @@ export function merge(base: SyncData | null, mine: SyncData, theirs: SyncData, c
     theirs as unknown as Record<string, unknown>,
     []
   ) as unknown as SyncData;
+  /* The first sync estimates its own base, which already accounts for count. A later sync can see a day roll. */
+  if (base) out.count = mergedCount(base, mine, theirs);
   /* Merges made on either side are finished here, so a habit used on the other device meanwhile folds in again. */
   applyMoves(out);
   /* Something changed on one side while it was deleted on the other is back in use: it leaves Recently deleted. */
