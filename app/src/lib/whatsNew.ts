@@ -11,6 +11,15 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.7.0',
+    items: [
+      { icon: '🌙', title: 'Midnight', text: 'Start, Today and Week move on at midnight without opening the app.' },
+      { icon: '🎲', title: 'A random note', text: 'The home screen can show a note from your notebooks, a different one each day.' },
+      { icon: '🔄', title: 'Sync format 4', text: 'The sync format is 4, the same as 0.6.0, so a paired device on 0.6.0 can keep syncing.' },
+      { icon: '💾', title: 'Shared saving', text: 'Saving and syncing now use the same shared code as the other Fuwa apps.' }
+    ]
+  },
+  {
     v: '0.6.0',
     items: [
       { icon: '○', title: 'Tasks', text: 'For things you finish once, like Lab 4. Add them in Habits, and pick one on the Timer.' },
