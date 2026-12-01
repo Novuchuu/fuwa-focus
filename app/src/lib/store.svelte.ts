@@ -6,7 +6,7 @@ import { KEEP_MOVED, KEEP_MOVED_DAYS } from './habitMerge';
 import { cleanName, tidy, NAME } from './names';
 import { prune, KEEP_SESSIONS, sundayOf, keyOf, addDays } from './together';
 import { KEEP_NOTES, NOTE_MAX, MEDIA_MAX, pickFor, fromOldQuestion, qKey } from './notes';
-import { activeHabits, currentWeek } from './habits';
+import { activeHabits } from './habits';
 import { today, day } from './dates';
 import { notePool } from './randomNote';
 import { inApp, loadStateFile, pushBackup, pushWidget, saveStateFile, storageRoom } from './native';
@@ -540,50 +540,66 @@ export const S = $state(load());
  * The first fields (d, min, habits with name/done/week/goal) are what the original widget reads.
  */
 export const widgetHooks: { timer: () => Record<string, unknown> } = { timer: () => ({}) };
-export function widgetSummary() {
-  const td = today();
+/**
+ * The parts of the summary that depend on the day, as they will look on `td`. For a day still to come nothing
+ * new has been done yet, so this is what the widgets should show then if the app isn't opened in between.
+ */
+function widgetDay(td: string) {
   const sun = sundayOf(keyOf(td));
   const days = Array.from({ length: 7 }, (_, i) => day(addDays(sun, i)));
-  const habits = activeHabits(S.habits).slice(0, 5).map((h) => {
-    const week = currentWeek(h).count;
-    return {
-      id: h.id,
-      name: h.name,
-      color: colorHex(h.color),
-      done: !!h.days[td],
-      week,
-      goal: h.goal || 7,
-      mins: h.mins,
-      today: h.min[td] ?? 0,
-      /* This week, Sunday first: 1 done, 0 not done, 2 still to come. */
-      days: days.map((k) => (k > td ? 2 : h.days[k] ? 1 : 0))
-    };
-  });
+  const habits = activeHabits(S.habits).slice(0, 5).map((h) => ({
+    id: h.id,
+    name: h.name,
+    color: colorHex(h.color),
+    done: !!h.days[td],
+    week: days.filter((k) => h.days[k]).length,
+    goal: h.goal || 7,
+    mins: h.mins,
+    today: h.min[td] ?? 0,
+    /* This week, Sunday first: 1 done, 0 not done, 2 still to come. */
+    days: days.map((k) => (k > td ? 2 : h.days[k] ? 1 : 0))
+  }));
   const next = habits.find((h) => !h.done && h.week < h.goal) ?? habits.find((h) => !h.done) ?? null;
   const p = S.pickDone.d === td ? null : pickFor(S.notes, td);
-  const c = companionOf(S.look);
-  const hour = new Date().getHours();
-  const hi = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const allDone = habits.length > 0 && habits.every((h) => h.done);
-  const out = {
-    v: 2,
+  return {
     d: td,
     min: S.log[td]?.min ?? 0,
     habits,
     next: next ? { id: next.id, name: next.name, color: next.color } : null,
     done: habits.filter((h) => h.done).length,
+    hello2: allDone ? 'All done today ✿' : next ? `${next.name} next?` : 'Gently does it ✿',
+    pick: p ? { text: p.note.t.slice(0, 200), kind: p.kind, book: S.habits.find((h) => h.id === p.note.h)?.name ?? '' } : null
+  };
+}
+
+/** How many days after today the summary also holds, so the widgets can move on at midnight by themselves. */
+export const WIDGET_AHEAD = 6;
+
+export function widgetSummary() {
+  const td = today();
+  const c = companionOf(S.look);
+  const hour = new Date().getHours();
+  const hi = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const out = {
+    v: 3,
+    ...widgetDay(td),
     petals: S.petals,
     look: c.id,
     pal: c.name,
+    you: S.you,
     hello: S.you ? `${hi}, ${S.you}` : hi,
-    hello2: allDone ? 'All done today ✿' : next ? `${next.name} next?` : 'Gently does it ✿',
-    pick: p ? { text: p.note.t.slice(0, 200), kind: p.kind, book: S.habits.find((h) => h.id === p.note.h)?.name ?? '' } : null,
     /* The Random note widget's handful for today (randomNote.ts). */
     notes: notePool(S.notes, S.habits, td),
+    /* Widgets.kt swaps in the entry for the date it is when the app hasn't been opened since midnight. */
+    ahead: Array.from({ length: WIDGET_AHEAD }, (_, i) => widgetDay(day(addDays(keyOf(td), i + 1)))),
     ...widgetHooks.timer()
   };
-  /* Long notebook names or long words can make it bigger than usual: drop notes until it fits the 16 KB cap. */
-  while (out.notes.length && new TextEncoder().encode(JSON.stringify(out)).length > WIDGET_ROOM) out.notes.pop();
+  /* Long names or notes can make it bigger than usual: first drop the far days (keep two), then notes, then the rest. */
+  const size = () => new TextEncoder().encode(JSON.stringify(out)).length;
+  while (out.ahead.length > 2 && size() > WIDGET_ROOM) out.ahead.pop();
+  while (out.notes.length && size() > WIDGET_ROOM) out.notes.pop();
+  while (out.ahead.length && size() > WIDGET_ROOM) out.ahead.pop();
   return out;
 }
 /** What widgetSummary aims to stay under, leaving room below the bridge's 16 KB cap. */
@@ -741,6 +757,9 @@ export async function saveNow(): Promise<boolean> {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   write();
+  /* The home-screen file too, so a sync (or a midnight finish in the middle of one) doesn't leave the widgets
+     on the previous summary. pushWidget waits and then reads the state as it is, which is this result. */
+  pushWidget(widgetSummary);
   await queue;
   return storage.ready && !storage.failed;
 }

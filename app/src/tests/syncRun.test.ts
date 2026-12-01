@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AppState, Habit } from '$lib/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppState, Habit, Session } from '$lib/types';
 
 /* A pretend PC on the other end of the native sync commands. */
 const pc = vi.hoisted(() => ({
@@ -49,18 +49,21 @@ vi.mock('$lib/native', async (orig) => {
   };
 });
 
-const { S, sanitize } = await import('$lib/store.svelte');
+const { S, sanitize, widgetSummary } = await import('$lib/store.svelte');
 const { syncedPart } = await import('$lib/sync');
 const { syncWith, startSyncHost, sync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
+const { setMode, setStyle, startTicker, toggle } = await import('$lib/timer.svelte');
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
   ({ id, name: id, goal: 3, color: 'sage', mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [], ...extra }) as Habit;
 const pcState = (over: Partial<AppState>) => JSON.stringify(syncedPart({ ...sanitize({}), onboarded: true, ...over }));
 
 beforeEach(() => {
-  Object.assign(pc, { data: '', base: null, sent: [], finished: [], failSend: false, version: false, order: [], during: () => {} });
+  Object.assign(pc, { data: '', base: null, sent: [], finished: [], failSend: false, version: false, order: [], during: () => {}, handlers: {}, replies: [] });
   Object.assign(S, sanitize({}), { onboarded: true });
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('answering a sync from another device', () => {
   it('keeps a change made here while the other device was merging', async () => {
@@ -71,6 +74,57 @@ describe('answering a sync from another device', () => {
     await pc.handlers.merged({ id: 'ph1', data: pcState({ habits: [habit('mine'), habit('theirs')] }) });
     expect(S.habits.map((h) => h.id).sort()).toEqual(['meanwhile', 'mine', 'theirs']);
     expect(pc.replies.at(-1)).toEqual(['merged', 'ok']);
+    await pc.handlers.done({ id: 'ph1' });
+  });
+
+  it('keeps a new day logged here while answering and adds the one the other device already had', async () => {
+    const fri = '2026-11-27';
+    const sat = '2026-11-28';
+    const monday = '2026-11-23';
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 28, 0, 20, 0));
+    await startSyncHost();
+    S.habits = [habit('piano', { name: 'Piano', days: { [monday]: 1, [fri]: 1 }, min: { [fri]: 20 } })];
+    S.log = { [fri]: { min: 20, n: 1 } };
+    S.sessions = [{ id: 'sFri', h: 'piano', at: new Date(2026, 10, 27, 21).getTime(), m: 20, added: false }];
+    S.petals = 20;
+    S.count = 3;
+    S.lastBonus = fri;
+    await pc.handlers.begin({ id: 'ph1' });
+    /* This device crosses midnight while the other one is merging. */
+    S.habits[0].min = { [fri]: 30, [sat]: 15 };
+    S.habits[0].days = { [monday]: 1, [fri]: 2, [sat]: 1 };
+    S.log = { [fri]: { min: 30, n: 2 }, [sat]: { min: 15, n: 1 } };
+    S.sessions = [...S.sessions, { id: 'sHere', h: 'piano', at: new Date(2026, 10, 28, 0, 15).getTime(), m: 15, added: false }];
+    S.petals = 55;
+    S.count = 1;
+    S.lastBonus = sat;
+    await pc.handlers.merged({
+      id: 'ph1',
+      data: pcState({
+        habits: [habit('piano', { name: 'Piano', days: { [monday]: 1, [fri]: 1, [sat]: 1 }, min: { [fri]: 20, [sat]: 25 } })],
+        log: { [fri]: { min: 20, n: 1 }, [sat]: { min: 25, n: 1 } },
+        sessions: [
+          { id: 'sFri', h: 'piano', at: new Date(2026, 10, 27, 21).getTime(), m: 20, added: false },
+          { id: 'sThere', h: 'piano', at: new Date(2026, 10, 28, 0, 5).getTime(), m: 25, added: false }
+        ],
+        petals: 55,
+        count: 1,
+        lastBonus: sat
+      })
+    });
+    expect(S.log[fri]).toEqual({ min: 30, n: 2 });
+    expect(S.log[sat]).toEqual({ min: 40, n: 2 });
+    expect(S.habits[0].days[fri]).toBe(2);
+    expect(S.habits[0].days[sat]).toBe(2);
+    expect(S.habits[0].days[monday]).toBe(1);
+    expect(S.count).toBe(2);
+    expect(S.sessions.map((s) => s.m)).toEqual([20, 25, 15]);
+    /* Saturday is done, and the week is Monday, Friday and Saturday: three days, not two and not four. */
+    const w = widgetSummary();
+    expect(w.d).toBe(sat);
+    expect(w.habits[0]).toMatchObject({ done: true, week: 3, today: 40, days: [0, 1, 0, 0, 0, 1, 1] });
+    expect(w.ahead[0].habits[0]).toMatchObject({ week: 0, done: false, days: [0, 2, 2, 2, 2, 2, 2] });
     await pc.handlers.done({ id: 'ph1' });
   });
 });
@@ -101,6 +155,87 @@ describe('a sync from the phone', () => {
     expect(S.habits.map((h) => h.id).sort()).toEqual(['meanwhile', 'pc', 'phone']);
     // The PC got the result without it; it goes over at the next sync.
     expect(JSON.parse(pc.sent[0]).habits.map((h: Habit) => h.id).sort()).toEqual(['pc', 'phone']);
+  });
+
+  it('keeps a session that crosses midnight during the sync and does not count it twice afterwards', async () => {
+    const fri = '2026-11-27';
+    const sat = '2026-11-28';
+    const monday = '2026-11-23';
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 27, 23, 50, 0));
+    const friday = habit('piano', { name: 'Piano', goal: 3, days: { [monday]: 1, [fri]: 1 }, min: { [fri]: 20 } });
+    const fridayLog = { [fri]: { min: 20, n: 1 } };
+    const fridaySession: Session = { id: 'sFri', h: 'piano', at: new Date(2026, 10, 27, 21).getTime(), m: 20, added: false };
+    S.habits = [friday];
+    S.link = 'piano';
+    S.log = fridayLog;
+    S.sessions = [fridaySession];
+    S.petals = 20;
+    S.count = 1;
+    S.lastBonus = fri;
+    S.chime = false;
+    const shared = {
+      habits: [friday],
+      log: fridayLog,
+      sessions: [fridaySession],
+      petals: 20,
+      count: 1,
+      lastBonus: fri
+    };
+    pc.base = pcState(shared);
+    const pcSession: Session = { id: 'sPc', h: 'piano', at: new Date(2026, 10, 28, 0, 5).getTime(), m: 25, added: false };
+    pc.data = pcState({
+      habits: [habit('piano', { name: 'Piano', goal: 3, days: { [monday]: 1, [fri]: 1, [sat]: 1 }, min: { [fri]: 20, [sat]: 25 } })],
+      log: { [fri]: { min: 20, n: 1 }, [sat]: { min: 25, n: 1 } },
+      sessions: [fridaySession, pcSession],
+      petals: 55,
+      count: 1,
+      lastBonus: sat
+    });
+    const stop = startTicker(false);
+    try {
+      setStyle('pomodoro');
+      setMode('focus');
+      toggle();
+      pc.during = () => {
+        vi.setSystemTime(new Date(2026, 10, 28, 0, 16, 0));
+        vi.advanceTimersByTime(300);
+      };
+      await syncWith('abcd');
+      /* 20 already synced, plus 10 before midnight. Saturday is 15 here and 25 on the PC. */
+      expect(S.log[fri]).toEqual({ min: 30, n: 2 });
+      expect(S.log[sat]).toEqual({ min: 40, n: 2 });
+      expect(S.habits[0].min[fri]).toBe(30);
+      expect(S.habits[0].min[sat]).toBe(40);
+      expect(S.habits[0].days[fri]).toBe(2);
+      expect(S.habits[0].days[sat]).toBe(2);
+      expect(S.habits[0].days[monday]).toBe(1);
+      expect(S.sessions.map((s) => s.m)).toEqual([20, 10, 25, 15]);
+      expect(S.count).toBe(2);
+      expect(S.petals).toBe(90);
+      const sent = JSON.parse(pc.sent[0]);
+      expect(sent.log[sat]).toEqual({ min: 25, n: 1 });
+      expect(sent.sessions.map((s: Session) => s.id).sort()).toEqual(['sFri', 'sPc']);
+      const w = widgetSummary();
+      expect(w.d).toBe(sat);
+      expect(w.habits[0]).toMatchObject({ done: true, week: 3, today: 40, days: [0, 1, 0, 0, 0, 1, 1] });
+      /* Sunday starts a fresh week, so Saturday's tick does not carry over. */
+      expect(w.ahead[0].d).toBe('2026-11-29');
+      expect(w.ahead[0].habits[0]).toMatchObject({ week: 0, done: false, days: [0, 2, 2, 2, 2, 2, 2] });
+      /* Next sync: the saved base is the text that was sent, which lacks this device's half of Saturday. */
+      pc.during = () => {};
+      pc.base = pc.sent[0];
+      pc.data = pc.sent[0];
+      await syncWith('abcd');
+      expect(S.log[fri]).toEqual({ min: 30, n: 2 });
+      expect(S.log[sat]).toEqual({ min: 40, n: 2 });
+      expect(S.habits[0].days[sat]).toBe(2);
+      expect(S.sessions).toHaveLength(4);
+      expect(S.count).toBe(2);
+      expect(widgetSummary().habits[0].week).toBe(3);
+    } finally {
+      stop();
+    }
   });
 
   it('changes nothing here when the PC never got the result', async () => {
