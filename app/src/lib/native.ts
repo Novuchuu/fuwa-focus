@@ -184,7 +184,7 @@ let backupTimer: ReturnType<typeof setTimeout> | undefined;
 let lastBackup = 0;
 /**
  * Desktop only: keep today's automatic backup file up to date. Written a few seconds after a change and
- * then at most every ten minutes, into the app's own data folder (see src-tauri/src/backup.rs).
+ * then at most every ten minutes, into the app's own data folder (see fuwa_core::backup).
  */
 export function pushBackup(build: () => { day: string; data: string }): void {
   if (!onDesktopApp()) return;
@@ -196,7 +196,7 @@ export function pushBackup(build: () => { day: string; data: string }): void {
   }, wait);
 }
 
-/* ---------- the app's saved data, as a file (src-tauri/src/state.rs) ---------- */
+/* ---------- the app's saved data, as a file (fuwa_core::state) ---------- */
 
 /** The saved data from the app's own data folder; null on a first start. Throws if the file can't be read. */
 export async function loadStateFile(): Promise<string | null> {
@@ -278,7 +278,7 @@ export async function copyText(text: string): Promise<void> {
   else await navigator.clipboard.writeText(text);
 }
 
-/* ---------- pictures and sounds people add (mine.rs) ---------- */
+/* ---------- pictures and sounds people add (fuwa_core::mine) ---------- */
 
 /** A stored picture or sound: media key, type ("image/webp", or "" if unknown) and size in bytes. */
 export interface StoredFile {
@@ -552,7 +552,7 @@ export async function showSaved(): Promise<void> {
   }
 }
 
-/* ---------- syncing with a paired device over Wi-Fi (src-tauri/src/sync.rs, p2p.rs) ---------- */
+/* ---------- syncing with a paired device over Wi-Fi (src-tauri/src/sync.rs, fuwa_core::p2p) ---------- */
 
 /**
  * Another device this one is paired with. `last`: last sync (ms), 0 if never. `version` and `format`: its app

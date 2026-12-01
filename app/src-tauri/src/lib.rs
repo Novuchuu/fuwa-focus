@@ -1,50 +1,53 @@
 use tauri::Manager;
 
-mod backup;
 mod files;
-mod p2p;
 mod pc;
 mod sync;
-mod mine;
 mod download;
-mod state;
 mod front;
 mod update;
 
-/// The app's saved data, read once at start. None on a first start. See state.rs.
+/// The shape of the synced data (src/lib/sync.ts). Bump it whenever that changes: devices only sync with the
+/// same format, because an older app would drop what it doesn't know about and the result is saved on both.
+/// Devices from before this existed send none, which means 1.
+/// 1: 0.1.0. 2: 0.2.0 (habits can hide their notebook: `hide`). 3: 0.3.0 (merging habits: `moved`, `apart`).
+/// 4: 0.6.0 (tasks: `tasks`, and a session's task `t`).
+pub const SYNC_FORMAT: u64 = 4;
+
+/// The app's saved data, read once at start. None on a first start.
     #[tauri::command(async)]
     fn load_state(app: tauri::AppHandle) -> Result<Option<String>, String> {
         let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        state::read(&dir)
+        fuwa_core::state::read(&dir)
     }
 
-    /// Save the app's data. Runs off the main thread; state.rs makes sure a save is never half-written.
+    /// Save the app's data. Runs off the main thread; fuwa_core::state makes sure a save is never half-written.
     /// Returns the space left on the device afterwards (bytes; None if unknown), so the page can warn early.
     #[tauri::command(async)]
     fn save_state(app: tauri::AppHandle, data: String) -> Result<Option<u64>, String> {
         let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        state::write(&dir, &data)?;
-        Ok(state::free_space(&dir))
+        fuwa_core::state::write(&dir, &data)?;
+        Ok(fuwa_core::state::free_space(&dir))
     }
 
     /// The notes being written (drafts.svelte.ts), kept as they're typed so a crash doesn't lose them.
     #[tauri::command(async)]
     fn load_draft(app: tauri::AppHandle) -> Result<Option<String>, String> {
         let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        state::read_small(&dir, state::DRAFT)
+        fuwa_core::state::read_small(&dir, fuwa_core::state::DRAFT)
     }
 
     #[tauri::command(async)]
     fn save_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
         let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        state::write_small(&dir, state::DRAFT, &data)
+        fuwa_core::state::write_small(&dir, fuwa_core::state::DRAFT, &data)
     }
 
     /// Space left on the device where the data lives (bytes; None if unknown). Checked when the app opens.
     #[tauri::command(async)]
     fn storage_room(app: tauri::AppHandle) -> Option<u64> {
         let dir = app.path().app_data_dir().ok()?;
-        state::free_space(&dir)
+        fuwa_core::state::free_space(&dir)
     }
 
     /// "Add a sound from a link", step 1: how big is it, and is it a sound at all. See download.rs.
@@ -77,21 +80,21 @@ fn take_sound(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
     download::take(&dir).map(tauri::ipc::Response::new)
 }
 
-/// Where people's own pictures and sounds are kept: `mine/` in the app's private data folder. See mine.rs.
+/// Where people's own pictures and sounds are kept: `mine/` in the app's private data folder.
 fn mine_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join(mine::FOLDER))
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join(fuwa_core::mine::FOLDER))
 }
 
 /// Every stored picture and sound: media key, type and size.
 #[tauri::command(async)]
-fn mine_list(app: tauri::AppHandle) -> Result<Vec<mine::Entry>, String> {
-    mine::list(&mine_dir(&app)?)
+fn mine_list(app: tauri::AppHandle) -> Result<Vec<fuwa_core::mine::Entry>, String> {
+    fuwa_core::mine::list(&mine_dir(&app)?)
 }
 
 /// One stored file's bytes, sent as raw bytes (not a JSON list of numbers).
 #[tauri::command(async)]
 fn mine_get(app: tauri::AppHandle, key: String) -> Result<tauri::ipc::Response, String> {
-    mine::get(&mine_dir(&app)?, &key).map(tauri::ipc::Response::new)
+    fuwa_core::mine::get(&mine_dir(&app)?, &key).map(tauri::ipc::Response::new)
 }
 
 /// Store a file. The page sends the raw bytes as the body, with the media key and type in the
@@ -106,8 +109,8 @@ async fn mine_put(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Re
     let dir = mine_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || -> Result<Option<u64>, String> {
         let parent = dir.parent().unwrap_or(&dir).to_path_buf();
-        mine::put(&dir, &key, &kind, &bytes, state::free_space(&parent))?;
-        Ok(state::free_space(&parent))
+        fuwa_core::mine::put(&dir, &key, &kind, &bytes, fuwa_core::state::free_space(&parent))?;
+        Ok(fuwa_core::state::free_space(&parent))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -116,7 +119,7 @@ async fn mine_put(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Re
 /// Delete a stored file for good.
 #[tauri::command(async)]
 fn mine_del(app: tauri::AppHandle, key: String) -> Result<(), String> {
-    mine::del(&mine_dir(&app)?, &key)
+    fuwa_core::mine::del(&mine_dir(&app)?, &key)
 }
 
 /// The home-screen widget cannot read the page's own storage, so the page hands it a small summary here.
@@ -255,11 +258,11 @@ fn update_start(app: tauri::AppHandle) -> bool {
     started
 }
 
-/// Today's automatic backup on the desktop: one file per day in the app's data folder. See backup.rs.
+/// Today's automatic backup on the desktop: one file per day in the app's data folder.
 #[tauri::command]
 fn save_backup(app: tauri::AppHandle, day: String, data: String) -> Result<(), String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups");
-    backup::write(&dir, &day, &data)
+    fuwa_core::backup::write(&dir, &day, &data)
 }
 
 /// Show the folder of automatic backups in File Explorer.
@@ -297,6 +300,14 @@ fn front_app() -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    fuwa_core::configure(fuwa_core::AppInfo {
+        scheme: "fuwafocus",
+        slug: "fuwa-focus",
+        version: env!("CARGO_PKG_VERSION"),
+        format: SYNC_FORMAT,
+        tcp_port: 47321,
+        discovery_port: 47322,
+    });
     let builder = tauri::Builder::default();
     // On the PC a second start doesn't open a second copy (two copies would overwrite each other's saved data):
     // it brings the window that's already open to the front. Registered first, as the plugin asks.

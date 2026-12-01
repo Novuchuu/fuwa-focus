@@ -26,13 +26,8 @@ ureq = "2"
 tauri-plugin-notification = "2"
 # Links in notes open in the browser.
 tauri-plugin-opener = "2"
-# Syncing with a paired device over Wi-Fi (p2p.rs): the Noise encrypted channel, SPAKE2 for the pairing code,
-# the QR code picture, and hashes. All pure Rust, so the phone build needs nothing extra.
-snow = "0.10"
-spake2 = "0.4"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
-sha2 = "0.10"
-getrandom = "0.2"
+# Saving, backups, people's files, and Wi-Fi sync. Shared crate, sibling of this repo.
+fuwa-core = { path = "../../../fuwa-core/rust" }
 # Copying a backup or notes (the app's own clipboard access, not the web view's).
 tauri-plugin-clipboard-manager = "2"
 
@@ -42,7 +37,7 @@ tauri-plugin-clipboard-manager = "2"
 [target.'cfg(windows)'.dependencies]
 # The tray icon (pc.rs).
 tauri = { version = "2", features = ["tray-icon"] }
-windows = { version = "0.62", features = ["Media_Control", "Foundation", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Media_Control", "Foundation", "Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -55,10 +50,6 @@ lto = false
 opt-level = 2
 panic = "abort"
 strip = true
-
-# Free-space check for the saved-data warning (state.rs). Already part of the build.
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
 
 # Phones only: the phone's own haptics for the end-of-session buzz.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]

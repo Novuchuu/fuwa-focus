@@ -1341,8 +1341,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "fuwa-focus"
-version = "0.4.1"
+name = "fuwa-core"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.2.17",
  "libc",
@@ -1352,6 +1352,16 @@ dependencies = [
  "sha2",
  "snow",
  "spake2",
+ "windows",
+]
+
+[[package]]
+name = "fuwa-focus"
+version = "0.6.0"
+dependencies = [
+ "fuwa-core",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
