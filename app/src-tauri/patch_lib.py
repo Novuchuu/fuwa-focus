@@ -197,7 +197,7 @@ tauri-plugin-single-instance = "2"
         open(c, 'w', encoding='utf-8').write(t)
         print('patched Cargo.toml (plugins)')
 
-# Syncing with a paired phone over Wi-Fi (fuwa_core::p2p does the networking, sync.rs is the app's side).
+# Syncing with a paired phone over Wi-Fi (sync.rs is the app's side).
 s = open(p, encoding='utf-8').read()
 if 'mod sync;' in s:
     print('lib.rs already has sync')

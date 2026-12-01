@@ -1,4 +1,4 @@
-//! The app's side of syncing over Wi-Fi (fuwa_core::p2p does the networking). The page drives it:
+//! The app's side of syncing over Wi-Fi. The page drives it:
 //!
 //! On the PC, while "Pair a phone" is open or once a phone is paired, the PC listens. When a phone connects,
 //! the PC's page is asked by event and answers with `sync_reply`:
@@ -163,7 +163,7 @@ pub fn sync_offer_cancel() {
 pub struct Me {
     id: String,
     name: String,
-    /// This app's version and the shape of its synced data (lib.rs SYNC_FORMAT).
+    /// This app's version and the shape of its synced data.
     version: &'static str,
     format: u64,
 }
