@@ -3,20 +3,27 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-01
 
 ### Added
 - **Random note widget** (Android): a note from your notebooks, a different one each day. ↻ shows another one
   right on the home screen; tapping the note opens the Notebook at it. Hidden notebooks are left out.
 
-### Fixed
+### Changed
+- Saving and syncing now use the same shared code as the other Fuwa apps. The sync format is 4, the same as
+  0.6.0, so a paired device on 0.6.0 can keep syncing.
+- The top bar shows icons. Each tab keeps its name as its label and tooltip.
+- The Flip calendar Timer look is gone. A saved choice of it falls back to the slip.
+- Settings no longer has its own Dark mode row. Dark mode stays in Personalize.
+- Updating this PC and building a release now follow the same steps as the other Fuwa apps.
 
+### Fixed
 - A change made during a sync (a session finishing, a note saved in that second or so) is no longer
   overwritten by the sync's result, on either device. It is kept on top and goes over at the next sync.
 - Home-screen widgets move on to the new day at midnight by themselves. Before, Start, Today and Week still
   showed yesterday's habits as done until the app was opened. The app now leaves the widgets the week ahead, a
   quiet alarm redraws them just after midnight (also after a restart, an update, or a clock or time-zone change),
-  and Hana says greets you for the time it is now.
+  and Hana greets you for the time it is now.
 - A new day reached on both devices while a sync is running (a session crossing midnight, or each device
   logging that day before the next sync) keeps both devices' minutes and ticks. The week on the widgets still
   counts each of those days once. The long-break count starts from the sessions on the new day.
@@ -230,6 +237,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.7.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.5.0
 [0.4.2]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.4.2
