@@ -5,7 +5,6 @@ mod pc;
 mod sync;
 mod download;
 mod front;
-mod update;
 
 /// The shape of the synced data (src/lib/sync.ts). Bump it whenever that changes: devices only sync with the
 /// same format, because an older app would drop what it doesn't know about and the result is saved on both.
@@ -244,14 +243,14 @@ async fn media_open() -> bool {
 
 /// Whether this copy can update itself from the project folder on this PC, and whether there is anything new.
 #[tauri::command]
-fn update_info() -> update::UpdateInfo {
-    update::info()
+fn update_info() -> fuwa_core::update::UpdateInfo {
+    fuwa_core::update::info()
 }
 
-/// Open the updater window and close the app so it can be replaced. See update.rs.
+/// Open the updater window and close the app so it can be replaced.
 #[tauri::command]
 fn update_start(app: tauri::AppHandle) -> bool {
-    let started = update::start();
+    let started = fuwa_core::update::start();
     if started {
         app.exit(0);
     }
@@ -308,6 +307,9 @@ pub fn run() {
         tcp_port: 47321,
         discovery_port: 47322,
     });
+    fuwa_core::update::set_root(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(|p| p.parent()).expect("app/src-tauri"),
+    );
     let builder = tauri::Builder::default();
     // On the PC a second start doesn't open a second copy (two copies would overwrite each other's saved data):
     // it brings the window that's already open to the front. Registered first, as the plugin asks.
