@@ -26,7 +26,7 @@ import type { MyCompanion, MyOutfit, Note, NoteMedia } from './types';
 /* ---------- the file store ---------- */
 
 /*
- * In the app, files are kept by the native side as ordinary files in the app's private folder (mine.rs), which
+ * In the app, files are kept by the native side as ordinary files in the app's private folder, which
  * Android won't clear when space runs low and which sits next to the saved data. A plain browser (the web
  * version, or `npm run dev`) has no such folder, so there they go in IndexedDB.
  *

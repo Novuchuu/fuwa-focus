@@ -81,7 +81,7 @@ Android needs Android Studio with the SDK and NDK:
     src/lib/NotebookPanel.svelte, NoteItem.svelte   the Notebook tab, and one note in it
     src/lib/NavIcon.svelte     the top bar's icons
     src/lib/insights.ts, Insights.svelte   Habits > All together > Looking back: totals, twelve weeks, usual week, apps
-    src-tauri/src/backup.rs    desktop: automatic daily backup files in the app's data folder
+    src-tauri/src/lib.rs      save, backup, and mine commands. The files themselves live in sibling fuwa-core
     src/tests/                 automated tests for the timer and saved data
     src/lib/Backup.svelte      back up and restore as text
     src/routes/+page.svelte    page shell: top bar, swipe between screens, Space to start and pause

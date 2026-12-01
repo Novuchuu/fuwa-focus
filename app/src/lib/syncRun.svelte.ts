@@ -1,5 +1,5 @@
 /*
- * Running a sync (the networking is in src-tauri/src/p2p.rs, combining the data in sync.ts).
+ * Running a sync (combining the data in sync.ts).
  *
  * The phone starts every sync: it gets the PC's data, combines it with its own, sends the result, and both save
  * it. Then pictures and sounds each side is missing are copied across. The PC only answers (startSyncHost).
@@ -7,7 +7,7 @@
  * With "Sync on this Wi-Fi" on, the phone syncs when the app opens or comes back, every few minutes while it's
  * open, and shortly after something changes (startAutoSync); and always from Sync now.
  *
- * Versions: each sync starts with both sides' app version and data format (p2p.rs). Only the same format syncs;
+ * Versions: each sync starts with both sides' app version and data format. Only the same format syncs;
  * otherwise the Sync page says which device should update, and a phone can get the update from a PC that has it.
  */
 import { S, sanitize, saveNow, onChange } from './store.svelte';

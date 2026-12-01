@@ -614,8 +614,8 @@ const SAVE_WAIT = 300;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 /*
- * Where the data lives. In the app (Android and desktop) it is a file in the app's own private folder
- * (src-tauri/src/state.rs): roomy, and a save is never half-written. The plain browser version keeps it in the
+ * Where the data lives. In the app (Android and desktop) it is a file in the app's own private folder.
+ * A save is never half-written. The plain browser version keeps it in the
  * web view's storage. `ready` turns true once the saved data has been read in; the page shows nothing before.
  * `failed` turns true when the last save didn't go through, so the page can say so instead of losing work quietly.
  * `low` turns true well *before* that can happen: when the device is running out of room, or the data itself is
@@ -623,7 +623,7 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
  */
 export const storage = $state({ ready: !inApp(), failed: false, low: false, lowSeen: false, room: null as number | null });
 
-/* The most the data file may hold (src-tauri/src/state.rs MAX_BYTES), and when to start warning. */
+/* The most the data file may hold (fuwa_core::state MAX_BYTES), and when to start warning. */
 const FILE_MAX = 64_000_000;
 const ROOM_MIN = 300_000_000;
 /**

@@ -83,19 +83,13 @@ fn take_sound(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
     open(p, 'w', encoding='utf-8').write(s)
     print('patched lib.rs (downloads)')
 
-# Cargo.toml: libc for the free-space check on Android (already in the build, so nothing new is downloaded),
-# and the Windows file-system bindings for the same check on the PC.
+# Cargo.toml: the HTTPS client for "add a sound from a link". Free space and the data file live in fuwa-core.
 if len(sys.argv) > 2:
     c = sys.argv[2]
     t = open(c, encoding='utf-8').read()
-    if "[target.'cfg(unix)'.dependencies]" not in t:
-        t = t.rstrip('\n') + '\n\n# Free-space check for the saved-data warning (state.rs). Already part of the build.\n[target.\'cfg(unix)\'.dependencies]\nlibc = "0.2"\n'
     if 'ureq' not in t:
         t = t.replace('serde_json = "1"\n', 'serde_json = "1"\n# Sounds from a link (download.rs): a small HTTPS client.\nureq = "2"\n', 1)
         assert 'ureq' in t, 'serde_json line not found'
-    if 'Win32_Storage_FileSystem' not in t:
-        t = t.replace('"Win32_Foundation",', '"Win32_Foundation", "Win32_Storage_FileSystem",', 1)
-        assert 'Win32_Storage_FileSystem' in t, 'windows features not found'
     open(c, 'w', encoding='utf-8').write(t)
     print('patched Cargo.toml')
 
@@ -203,12 +197,12 @@ tauri-plugin-single-instance = "2"
         open(c, 'w', encoding='utf-8').write(t)
         print('patched Cargo.toml (plugins)')
 
-# Syncing with a paired phone over Wi-Fi (p2p.rs does the networking, sync.rs is the app's side).
+# Syncing with a paired phone over Wi-Fi (sync.rs is the app's side).
 s = open(p, encoding='utf-8').read()
 if 'mod sync;' in s:
     print('lib.rs already has sync')
 else:
-    s = s.replace('mod files;\n', 'mod files;\nmod p2p;\nmod sync;\n', 1)
+    s = s.replace('mod files;\n', 'mod files;\nmod sync;\n', 1)
     names = ['sync_reply', 'sync_offer', 'sync_offer_cancel', 'sync_me', 'sync_peers', 'sync_forget',
              'sync_read_link', 'sync_pair_link', 'sync_pair_code', 'sync_open', 'sync_send', 'sync_finish', 'sync_cancel']
     s = s.replace('            save_widget,\n', '            save_widget,\n' + ''.join(f'            sync::{n},\n' for n in names), 1)
@@ -228,19 +222,11 @@ else:
 if len(sys.argv) > 2:
     c = sys.argv[2]
     t = open(c, encoding='utf-8').read()
-    if 'snow' not in t:
-        t = t.replace('tauri-plugin-notification = "2"\n', '''tauri-plugin-notification = "2"
-# Syncing with a paired device over Wi-Fi (p2p.rs): the Noise encrypted channel, SPAKE2 for the pairing code,
-# the QR code picture, and hashes. All pure Rust, so the phone build needs nothing extra.
-snow = "0.10"
-spake2 = "0.4"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
-sha2 = "0.10"
-getrandom = "0.2"
-''', 1)
-        assert 'snow' in t
+    if 'fuwa-core' not in t:
+        t = t.replace('serde_json = "1"\n', 'serde_json = "1"\nfuwa-core = { path = "../../../fuwa-core/rust" }\n', 1)
+        assert 'fuwa-core' in t
         open(c, 'w', encoding='utf-8').write(t)
-        print('patched Cargo.toml (sync)')
+        print('patched Cargo.toml (fuwa-core)')
 
 # Opening a link from a note in the device's browser (only http and https; see capabilities/default.json).
 s = open(p, encoding='utf-8').read()
