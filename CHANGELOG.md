@@ -10,6 +10,9 @@ the newest release is at the top.
   right on the home screen; tapping the note opens the Notebook at it. Hidden notebooks are left out.
 
 ### Fixed
+
+- A change made during a sync (a session finishing, a note saved in that second or so) is no longer
+  overwritten by the sync's result, on either device. It is kept on top and goes over at the next sync.
 - Home-screen widgets move on to the new day at midnight by themselves. Before, Start, Today and Week still
   showed yesterday's habits as done until the app was opened. The app now leaves the widgets the week ahead, a
   quiet alarm redraws them just after midnight (also after a restart, an update, or a clock or time-zone change),
