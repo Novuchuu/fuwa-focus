@@ -9,7 +9,10 @@ const pc = vi.hoisted(() => ({
   finished: [] as { merged: string; wanted: string[] }[],
   failSend: false,
   version: false,
-  order: [] as string[]
+  order: [] as string[],
+  during: () => {},
+  handlers: {} as Record<string, (p: unknown) => unknown>,
+  replies: [] as [string, string][]
 }));
 
 vi.mock('$lib/native', async (orig) => {
@@ -29,27 +32,47 @@ vi.mock('$lib/native', async (orig) => {
       pc.order.push('send');
       if (pc.failSend) throw new Error('lost');
       pc.sent.push(m);
+      pc.during();
     },
     syncFinish: async (merged: string, wanted: string[]) => {
       pc.order.push('finish');
       pc.finished.push({ merged, wanted });
       return 0;
     },
-    syncCancel: () => pc.order.push('cancel')
+    syncCancel: () => pc.order.push('cancel'),
+    syncReply: (what: string, answer: string) => pc.replies.push([what, answer]),
+    syncSetName: () => {},
+    onSyncEvent: async (name: string, f: (p: unknown) => unknown) => {
+      pc.handlers[name] = f;
+      return () => {};
+    }
   };
 });
 
 const { S, sanitize } = await import('$lib/store.svelte');
 const { syncedPart } = await import('$lib/sync');
-const { syncWith, sync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
+const { syncWith, startSyncHost, sync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
   ({ id, name: id, goal: 3, color: 'sage', mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [], ...extra }) as Habit;
 const pcState = (over: Partial<AppState>) => JSON.stringify(syncedPart({ ...sanitize({}), onboarded: true, ...over }));
 
 beforeEach(() => {
-  Object.assign(pc, { data: '', base: null, sent: [], finished: [], failSend: false, version: false, order: [] });
+  Object.assign(pc, { data: '', base: null, sent: [], finished: [], failSend: false, version: false, order: [], during: () => {} });
   Object.assign(S, sanitize({}), { onboarded: true });
+});
+
+describe('answering a sync from another device', () => {
+  it('keeps a change made here while the other device was merging', async () => {
+    await startSyncHost();
+    S.habits = [habit('mine')];
+    await pc.handlers.begin({ id: 'ph1' });
+    S.habits = [...S.habits, habit('meanwhile')];
+    await pc.handlers.merged({ id: 'ph1', data: pcState({ habits: [habit('mine'), habit('theirs')] }) });
+    expect(S.habits.map((h) => h.id).sort()).toEqual(['meanwhile', 'mine', 'theirs']);
+    expect(pc.replies.at(-1)).toEqual(['merged', 'ok']);
+    await pc.handlers.done({ id: 'ph1' });
+  });
 });
 
 describe('a sync from the phone', () => {
@@ -66,6 +89,18 @@ describe('a sync from the phone', () => {
     // This device's own settings stay.
     expect(S.dark).toBe('dark');
     expect('dark' in JSON.parse(pc.sent[0])).toBe(false);
+  });
+
+  it('keeps a change made here while the PC was answering', async () => {
+    S.habits = [habit('phone')];
+    pc.data = pcState({ habits: [habit('pc')] });
+    pc.during = () => {
+      S.habits = [...S.habits, habit('meanwhile')];
+    };
+    await syncWith('abcd');
+    expect(S.habits.map((h) => h.id).sort()).toEqual(['meanwhile', 'pc', 'phone']);
+    // The PC got the result without it; it goes over at the next sync.
+    expect(JSON.parse(pc.sent[0]).habits.map((h: Habit) => h.id).sort()).toEqual(['pc', 'phone']);
   });
 
   it('changes nothing here when the PC never got the result', async () => {

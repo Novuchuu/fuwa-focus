@@ -11,7 +11,7 @@
  * otherwise the Sync page says which device should update, and a phone can get the update from a PC that has it.
  */
 import { S, sanitize, saveNow, onChange } from './store.svelte';
-import { syncedPart, withSynced, merge, sameNamed, combineHabits, whatCame, cameText, type SyncData } from './sync';
+import { syncedPart, withSynced, merge, same, sameNamed, combineHabits, whatCame, cameText, type SyncData } from './sync';
 import { applyMoves } from './habitMerge';
 import { wanted, loadMine } from './mine.svelte';
 import type { AppState } from './types';
@@ -252,8 +252,10 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
     }
     const text = JSON.stringify(merged);
     await syncSend(text);
-    /* The PC has it now. */
-    apply(merged);
+    /* The PC has it now. Anything changed here meanwhile (a session that just finished) goes on top of the result
+       and travels at the next sync. */
+    const now = syncedPart(snapshot());
+    apply(same(now, mine) ? merged : merge(mine, now, merged));
     noteCame(id, mine, merged);
     if (!(await saveNow())) throw new Error("Synced, but this device couldn't save. Free up some space.");
     const files = await syncFinish(text, [...wanted()]);
@@ -329,6 +331,8 @@ export function startAutoSync(): () => void {
  */
 /** The device this one is answering right now ('' when none), as opposed to one it started a sync with. */
 let hosting = '';
+/** What this device sent when asked for its data (to spot changes made while the other device merged). */
+let sent: SyncData | null = null;
 export async function startSyncHost(): Promise<() => void> {
   if (!canSync()) return () => {};
   if (!onDesktopApp()) syncSetName(deviceName());
@@ -345,13 +349,17 @@ export async function startSyncHost(): Promise<() => void> {
       }
       hosting = String(p.id);
       sync.busy = hosting;
-      syncReply('begin', (await saveNow()) ? JSON.stringify(syncedPart(snapshot())) : '');
+      const ok = await saveNow();
+      sent = ok ? syncedPart(snapshot()) : null;
+      syncReply('begin', ok ? JSON.stringify(sent) : '');
     }),
     onSyncEvent<{ id: string; data: string }>('merged', async (p) => {
       try {
         const before = syncedPart(snapshot());
         const after = clean(p.data);
-        apply(after);
+        /* Changes made here since this device sent its data are kept on top of the result. */
+        apply(sent && !same(before, sent) ? merge(sent, before, after) : after);
+        sent = null;
         noteCame(String(p.id), before, after);
         syncReply('merged', (await saveNow()) ? 'ok' : '');
       } catch {

@@ -9,6 +9,11 @@ the newest release is at the top.
 - **Random note widget** (Android): a note from your notebooks, a different one each day. ↻ shows another one
   right on the home screen; tapping the note opens the Notebook at it. Hidden notebooks are left out.
 
+### Fixed
+
+- A change made during a sync (a session finishing, a note saved in that second or so) is no longer
+  overwritten by the sync's result, on either device. It is kept on top and goes over at the next sync.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added

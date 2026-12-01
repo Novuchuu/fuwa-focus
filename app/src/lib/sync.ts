@@ -82,7 +82,8 @@ export function stable(v: unknown): string {
   return JSON.stringify(v ?? null);
 }
 
-const same = (a: unknown, b: unknown) => stable(a) === stable(b);
+/** Equal as data (key order doesn't matter). */
+export const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const hasIds = (v: unknown): v is { id: string }[] =>
   Array.isArray(v) && v.every((x) => isObj(x) && typeof x.id === 'string');
