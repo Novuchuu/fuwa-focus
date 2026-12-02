@@ -3,6 +3,11 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [0.7.1] - 2026-12-02
+
+### Fixed
+- The app opens again on Android. 0.7.0 closed itself the moment it was launched.
+
 ## [0.7.0] - 2026-12-01
 
 ### Added
@@ -237,6 +242,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.7.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.1
 [0.7.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.5.0
