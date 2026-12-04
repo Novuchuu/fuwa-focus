@@ -3,9 +3,6 @@
 A soft, floral focus timer and habit tracker. This folder is the real app: a Tauri 2 shell around a
 SvelteKit + TypeScript interface, so one codebase builds the desktop app and the Android app.
 
-`prototype/fuwa-focus-prototype.html` is the single-file prototype this was ported from. Its Supporter and
-tip-jar mock-ups are out of date: the app is free and will stay free.
-
 ## Run it
 
 You need [Node.js](https://nodejs.org) 20 or newer.
@@ -149,8 +146,4 @@ button that stands in for turning the phone face down.
 
 Checked on 16 November 2026: type check (`npm run check`), 66 tests (`npm test`) and the production build
 (`npm run build`) all pass. The built interface was also driven in a browser through 58 checks at phone,
-desktop-window and wide sizes (see `..\HANDOFF.md`). The Android APK was last built on 12 November 2026 (`..\build-apk.bat`).
-
-Not checked: the Windows desktop shell has not been compiled yet, so the desktop pieces above have only run
-as a web page. `..\HANDOFF.md` lists what to try on first launch, the state of each part of the project and
-the suggested order of work.
+desktop-window and wide sizes. The Android APK was last built on 12 November 2026 (`..\build-apk.bat`).
