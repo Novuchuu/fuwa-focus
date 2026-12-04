@@ -28,7 +28,7 @@ and opens the app again. Your data is kept. If something goes wrong the window s
 `tools\last-update-log.txt` has the full output.
 
 Updates come from this folder, so the Updates section only appears on this PC. Friends need a new
-`Fuwa Focus Setup.exe` until updates are published online (see `HANDOFF.md`).
+`Fuwa Focus Setup.exe` until updates are published online.
 
 `Fuwa Focus.bat` opens the installed app (and installs it first if it is missing).
 
@@ -54,5 +54,3 @@ starts or pauses with the Space key. Your data is kept on this PC only; Settings
     tools\bump-version.py    set the version number everywhere at once
     flake.nix, nix\          build and install on NixOS (see NIXOS.md)
     app\                     the real app: source, tests, art. Start with app\README.md
-    HANDOFF.md               where the project stands and what to do next
-    index.html               the very first single-file prototype; kept for reference, not used by the app
