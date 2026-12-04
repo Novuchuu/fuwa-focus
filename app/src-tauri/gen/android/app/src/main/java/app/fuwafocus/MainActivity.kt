@@ -7,6 +7,7 @@ import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import app.fuwa.core.padForSystemBars
 
 class MainActivity : TauriActivity() {
   // Sync: many phones drop broadcasts on the Wi-Fi unless an app asks for them. While the app is open it does,
@@ -29,6 +30,8 @@ class MainActivity : TauriActivity() {
     // Fuwa Focus: keep the opening screen up until the app's first picture is ready (Launch.kt).
     Launch.starting()
     super.onCreate(savedInstanceState)
+    // Clear of the status bar, the gesture bar and the keyboard. The page colour stays this app's.
+    padForSystemBars()
     Launch.hold(this)
     // Fuwa Focus: opened from a home-screen widget (WidgetActions.kt) or the PC's pairing QR code (PairLinks.kt).
     WidgetActions.take(intent)
