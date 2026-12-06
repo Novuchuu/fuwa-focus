@@ -4,6 +4,8 @@ version = "0.10.1"
 description = "A soft, floral focus timer and habit tracker"
 authors = ["you"]
 edition = "2024"
+# The app and fuwa-syncd are both binaries. Tauri bundles this one.
+default-run = "fuwa-focus"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
