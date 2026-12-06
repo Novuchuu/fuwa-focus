@@ -3,6 +3,15 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [0.8.0] - 2026-12-06
+
+### Changed
+- **Petals come only from focused minutes.** Starting a session, or opening the app, no longer adds extra petals. Petal totals you already have are left as they are.
+
+### Added
+- **Looking back, by day.** Habits → All together → Looking back lists each habit and each program for the last 14 days, one day at a time.
+- **Open on a task.** `fuwa-focus://start?task=<urlencoded name>` opens Fuwa Focus (or the window that's already open) with that name filled in as the timer's task. It stays on this device. See README.
+
 ## [0.7.1] - 2026-12-02
 
 ### Fixed
@@ -242,6 +251,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.8.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.8.0
 [0.7.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.1
 [0.7.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.6.0

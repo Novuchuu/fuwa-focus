@@ -212,7 +212,8 @@ describe('a sync from the phone', () => {
       expect(S.habits[0].days[monday]).toBe(1);
       expect(S.sessions.map((s) => s.m)).toEqual([20, 10, 25, 15]);
       expect(S.count).toBe(2);
-      expect(S.petals).toBe(90);
+      /* 20 already saved, plus 25 minutes from the session that finished. No show-up bonus. The PC's 55 is its saved total. */
+      expect(S.petals).toBe(80);
       const sent = JSON.parse(pc.sent[0]);
       expect(sent.log[sat]).toEqual({ min: 25, n: 1 });
       expect(sent.sessions.map((s: Session) => s.id).sort()).toEqual(['sFri', 'sPc']);

@@ -7,6 +7,9 @@ import { day, weekStart } from './dates';
 import { currentWeek } from './habits';
 import type { AppState, Habit } from './types';
 
+/** How many days Looking back lists for each habit and each program. */
+export const BY_DAY = 14;
+
 type Log = AppState['log'];
 
 const addDays = (d: Date, n: number): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -78,5 +81,49 @@ export function habitRows(habits: Habit[], days = 30): { id: string; name: strin
 
 /** How many habits have met this week's goal so far. */
 export const goalsMetThisWeek = (habits: Habit[]): number => habits.filter((h) => currentWeek(h).count >= (h.goal || 7)).length;
+
+export interface HabitDay {
+  id: string;
+  name: string;
+  color: string;
+  /** Days in `days` that have minutes, newest first. */
+  days: { day: string; min: number }[];
+}
+
+/** Minutes per day for each habit that has any, over the given days (oldest first). Newest day first. */
+export function habitByDay(habits: Habit[], days: string[]): HabitDay[] {
+  const newest = [...days].reverse();
+  return habits
+    .map((h) => {
+      const rows = newest.map((k) => ({ day: k, min: h.min?.[k] || 0 })).filter((r) => r.min > 0);
+      return { id: h.id, name: h.name, color: h.color, days: rows };
+    })
+    .filter((h) => h.days.length > 0)
+    .sort((a, b) => sumMin(b) - sumMin(a) || a.name.localeCompare(b.name));
+}
+
+const sumMin = (h: HabitDay): number => h.days.reduce((s, d) => s + d.min, 0);
+
+export interface ProgramDay {
+  name: string;
+  /** Days in the window that have seconds, newest first. */
+  days: { day: string; secs: number }[];
+}
+
+/** Seconds per day for each program that was in front during focus, over the given days (oldest first). */
+export function programByDay(log: Record<string, Record<string, number>>, days: string[]): ProgramDay[] {
+  const newest = [...days].reverse();
+  const names = new Set<string>();
+  for (const k of days) for (const name of Object.keys(log[k] ?? {})) names.add(name);
+  return [...names]
+    .map((name) => {
+      const rows = newest.map((k) => ({ day: k, secs: log[k]?.[name] || 0 })).filter((r) => r.secs > 0);
+      return { name, days: rows };
+    })
+    .filter((p) => p.days.length > 0)
+    .sort((a, b) => sumSecs(b) - sumSecs(a) || a.name.localeCompare(b.name));
+}
+
+const sumSecs = (p: ProgramDay): number => p.days.reduce((s, d) => s + d.secs, 0);
 
 export const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];

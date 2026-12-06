@@ -23,6 +23,24 @@ export function pickedTask(st: State): Task | null {
   return t && !t.done && t.h === st.link ? t : null;
 }
 
+/**
+ * Point the timer at a task with this name. An open task with that name is selected. Otherwise a new task
+ * with no habit is added and selected. Returns false when the name is empty after cleaning.
+ */
+export function focusOnName(st: State, name: string): boolean {
+  const clean = cleanName(name, NAME.habit);
+  if (!clean) return false;
+  const existing = openTasks(st).find((t) => t.name === clean);
+  if (existing) {
+    pickTask(st, existing.id);
+    return true;
+  }
+  const t = newTask(clean, '');
+  st.tasks.push(t);
+  pickTask(st, t.id);
+  return true;
+}
+
 /** Point the timer at a task (its habit, or Misc), or at a habit with no task ('' for Misc). */
 export function pickTask(st: State, id: string): void {
   const t = st.tasks.find((x) => x.id === id && !x.done);

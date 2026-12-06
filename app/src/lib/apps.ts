@@ -3,8 +3,8 @@
  * only when the person has switched it on in Settings. What is kept is a program name and a number of seconds
  * per day: no window titles, no web addresses, nothing typed. It stays on this device like everything else.
  *
- * The data is S.apps: { "2026-11-16": { chrome: 1260, Code: 840 } }. It is there for graphs later; for now
- * Insights.svelte (All together > Looking back) shows a simple top list.
+ * The data is S.apps: { "2026-11-16": { chrome: 1260, Code: 840 } }. Insights (All together > Looking back)
+ * shows a top list and, per program, the days in the last two weeks.
  */
 import { S, save } from './store.svelte';
 import { today } from './dates';

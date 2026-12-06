@@ -744,6 +744,32 @@ export function syncCancel(): void {
   if (canSync()) invoke('sync_cancel').catch(() => {});
 }
 
+/**
+ * fuwa-focus:// links (startLink.ts). Cold start is `get_current`; a link while Focus is already open
+ * arrives as `deep-link://new-url`. In a browser this does nothing.
+ */
+export function watchStartLinks(onUrls: (urls: string[]) => void): Promise<() => void> {
+  if (!inApp()) return Promise.resolve(() => {});
+  const take = (payload: unknown) => {
+    const urls = Array.isArray(payload) ? payload.filter((u): u is string => typeof u === 'string') : typeof payload === 'string' ? [payload] : [];
+    if (urls.length) onUrls(urls);
+  };
+  return (async () => {
+    try {
+      take(await invoke<string[] | null>('plugin:deep-link|get_current'));
+    } catch {
+      /* a shell from before the start link */
+    }
+    try {
+      const { listen } = await import('@tauri-apps/api/event');
+      const un = await listen<unknown>('deep-link://new-url', (e) => take(e.payload));
+      return () => un();
+    } catch {
+      return () => {};
+    }
+  })();
+}
+
 /** Android: a pairing link the camera opened the app with (PairLinks.kt); picked up once. */
 export function takePairLink(): string | null {
   const b = (globalThis as unknown as { FuwaPair?: { take(): string } }).FuwaPair;

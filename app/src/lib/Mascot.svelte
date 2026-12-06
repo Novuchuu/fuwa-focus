@@ -68,6 +68,6 @@
     <img src={pic(look, s)} alt="" width="64" height="64" hidden={shown !== s} />
   {/each}
   <p class="say" aria-live="polite">
-    {text}{#if line === 'done' || line === 'weekGoal'}{' '}<b>+{T.done.earned} {T.done.earned === 1 ? 'petal' : 'petals'}</b>{#if T.done.bonus}, {T.done.bonus} of them for showing up today{/if}.{' '}{#if T.done.toGo}"{T.done.habit}": {T.done.toGo} today.{:else if T.done.habit}"{T.done.habit}" is ticked.{:else}Counted under Misc.{/if}{' '}{T.done.auto ? 'Your break has started.' : T.mode === 'focus' ? 'Ready for a break?' : 'Enjoy your break.'}{/if}
+    {text}{#if line === 'done' || line === 'weekGoal'}{' '}<b>+{T.done.earned} {T.done.earned === 1 ? 'petal' : 'petals'}</b>.{' '}{#if T.done.toGo}"{T.done.habit}": {T.done.toGo} today.{:else if T.done.habit}"{T.done.habit}" is ticked.{:else}Counted under Misc.{/if}{' '}{T.done.auto ? 'Your break has started.' : T.mode === 'focus' ? 'Ready for a break?' : 'Enjoy your break.'}{/if}
   </p>
 </div>

@@ -77,7 +77,8 @@ Android needs Android Studio with the SDK and NDK:
     src/lib/notes.ts           the notebook's notes: questions and answers, weeks, search, Hana's pick
     src/lib/NotebookPanel.svelte, NoteItem.svelte   the Notebook tab, and one note in it
     src/lib/NavIcon.svelte     the top bar's icons
-    src/lib/insights.ts, Insights.svelte   Habits > All together > Looking back: totals, twelve weeks, usual week, apps
+    src/lib/insights.ts, Insights.svelte   Habits > All together > Looking back: totals, twelve weeks, usual week, each habit and program by day, apps
+    src/lib/startLink.ts       fuwa-focus://start?task=… fills the timer's task (see the repo README)
     src-tauri/src/lib.rs      save, backup, and mine commands. The files themselves live in sibling fuwa-core
     src/tests/                 automated tests for the timer and saved data
     src/lib/Backup.svelte      back up and restore as text
@@ -92,8 +93,9 @@ Android needs Android Studio with the SDK and NDK:
     npm test
     npm run verify       # type check + tests + production build, the one to run before a release
 
-Runs the checks in `src/tests`: the timer catching up after the phone slept or the app closed, petals and
-bonuses, flip to focus, Misc, and that saved data and backups are cleaned on the way in. Run it before a release
+Runs the checks in `src/tests`: the timer catching up after the phone slept or the app closed, petals,
+flip to focus, Misc, and that saved data and backups are cleaned on the way in. `npm run verify` fails if
+svelte-check reports a warning. Run it before a release
 and after any change to `timer.svelte.ts` or `store.svelte.ts`.
 
 In `npm run dev` two extra controls appear, marked "Dev only": a fast clock (one minute per second) and a

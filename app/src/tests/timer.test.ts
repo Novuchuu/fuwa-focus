@@ -60,7 +60,7 @@ describe('timer', () => {
     expect(T.mode).toBe('short');
     expect(T.running).toBe(true);
     expect(Math.round(T.left)).toBe(4 * 60);
-    expect(S.petals).toBe(35); // 25 minutes + 10 for the first session of the day
+    expect(S.petals).toBe(25); // one petal per focused minute, and no extra for showing up
     expect(S.log['2026-11-11']).toEqual({ min: 25, n: 1 });
     expect(S.habits[0].days['2026-11-11']).toBe(1);
     expect(T.recallOpen).toBe(true);
@@ -85,12 +85,12 @@ describe('timer', () => {
     expect(S.log['2026-11-11'].n).toBe(1);
   });
 
-  it('pays the daily bonus once per day', () => {
+  it('earns petals only for the minutes, including a second session the same day', () => {
     toggle();
     sleep(31);
     toggle();
     sleep(26);
-    expect(S.petals).toBe(35 + 25);
+    expect(S.petals).toBe(25 + 25);
   });
 
   it('makes every fourth break a long one', () => {

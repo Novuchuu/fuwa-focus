@@ -11,7 +11,10 @@ import type { AppState, Habit, Session } from './types';
 export const KEEP_DAYS = 400;
 /** At most this many sessions are kept, oldest dropped first. */
 export const KEEP_SESSIONS = 6000;
-/** Petals for the first focus session of a day, on top of its minutes. */
+/**
+ * The old show-up bonus, no longer awarded. A first sync still counts it so petal totals that already
+ * include it line up. New sessions do not add it (timer.svelte.ts).
+ */
 export const DAILY_BONUS = 10;
 
 /** A habit, or Misc (sessions with no habit picked), seen the same way. */

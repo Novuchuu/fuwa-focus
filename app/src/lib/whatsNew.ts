@@ -11,6 +11,14 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.8.0',
+    items: [
+      { icon: '✿', title: 'Petals from focus', text: 'Petals come only from minutes you focus. The petals you already have stay.' },
+      { icon: '📅', title: 'Day by day', text: 'Looking back shows each habit and each program, one day at a time.' },
+      { icon: '→', title: 'Open on a task', text: 'Fuwa Plan can open Focus with the task name already filled in.' }
+    ]
+  },
+  {
     v: '0.7.1',
     items: [
       { icon: '🩹', title: 'Opens again', text: 'Fuwa Focus no longer closes the moment it launches on Android.' }

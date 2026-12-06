@@ -1,6 +1,6 @@
 {
   "name": "fuwa-focus",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "A soft, floral focus timer and habit tracker.",
   "type": "module",
   "scripts": {
@@ -8,8 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch --fail-on-warnings",
     "tauri": "tauri",
     "test": "vitest run && vitest run --config vitest.ui.config.js",
     "verify": "npm run check && npm test && npm run build",

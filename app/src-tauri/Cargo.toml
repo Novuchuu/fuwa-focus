@@ -1,6 +1,6 @@
 [package]
 name = "fuwa-focus"
-version = "0.7.1"
+version = "0.8.0"
 description = "A soft, floral focus timer and habit tracker"
 authors = ["you"]
 edition = "2024"
@@ -26,6 +26,8 @@ ureq = "2"
 tauri-plugin-notification = "2"
 # Links in notes open in the browser.
 tauri-plugin-opener = "2"
+# fuwa-focus://start?task=… opens the app on a task name (Windows and Android). Local only.
+tauri-plugin-deep-link = "2"
 # Saving, backups, people's files, and Wi-Fi sync. Shared crate, sibling of this repo.
 fuwa-core = { path = "../../../fuwa-core/rust" }
 # Copying a backup or notes (the app's own clipboard access, not the web view's).
@@ -57,4 +59,4 @@ tauri-plugin-haptics = "2"
 
 # Computers only: one copy of the app at a time (a second start brings the open window forward).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
