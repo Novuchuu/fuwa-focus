@@ -318,6 +318,7 @@ pub fn run() {
     // it brings the window that's already open to the front. Registered first, as the plugin asks.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // The deep-link feature forwards a fuwa-focus:// link to the open window before this runs.
         if let Some(w) = app.get_webview_window("main") {
             let _ = w.unminimize();
             let _ = w.show();
@@ -328,6 +329,7 @@ pub fn run() {
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_haptics::init());
     builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
@@ -338,6 +340,11 @@ pub fn run() {
             #[cfg(windows)]
             {
                 let _ = pc::tray(app);
+                // Register fuwa-focus:// for this user, including when Focus is already installed.
+                use tauri_plugin_deep_link::DeepLinkExt;
+                if let Err(e) = app.deep_link().register_all() {
+                    eprintln!("Fuwa Focus: fuwa-focus:// was not registered: {e}");
+                }
                 if std::env::args().any(|a| a == pc::HIDDEN_ARG) {
                     if let Some(w) = app.get_webview_window("main") {
                         let _ = w.hide();

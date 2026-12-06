@@ -93,7 +93,7 @@ describe('merge', () => {
       const mine = part({ habits: [habit('h1', { min: { '2026-11-20': 25 }, days: { '2026-11-20': 1 } })], sessions: [sess('a', D)], log: { '2026-11-20': { min: 25, n: 1 } }, petals: 35 });
       const theirs = part({ habits: [habit('h1', { min: { '2026-11-20': 40 }, days: { '2026-11-20': 1 } })], sessions: [sess('b', D + H, 40)], log: { '2026-11-20': { min: 40, n: 1 } }, petals: 50 });
       const out = merge(null, mine, theirs);
-      /* Each device gave its own first-session bonus, so both count. */
+      /* Each saved total already includes its old show-up bonus, so both totals count. */
       expect(out.petals).toBe(85);
       expect(out.log['2026-11-20']).toEqual({ min: 65, n: 2 });
       expect(out.habits[0].min['2026-11-20']).toBe(65);
@@ -106,7 +106,7 @@ describe('merge', () => {
       const mine = part({ habits: [habit('h1')], ...old, sessions: [...old.sessions, sess('m', D, 20)], log: { ...old.log, '2026-11-20': { min: 20, n: 1 } }, petals: 1030 });
       const theirs = part({ habits: [habit('h1')], ...old, sessions: [...old.sessions, sess('t', D + 2 * H, 15)], log: { ...old.log, '2026-11-20': { min: 15, n: 1 } }, petals: 1015 });
       const out = merge(null, mine, theirs);
-      /* 1000 shared, +30 here (20 + the day's bonus) and what the other device added on top of the shared 1000. */
+      /* 1000 shared, plus what each side saved on top (including the old show-up bonus already in the total). */
       expect(out.petals).toBe(1045);
       expect(out.log['2026-11-18']).toEqual({ min: 30, n: 1 });
       expect(out.log['2026-11-20']).toEqual({ min: 35, n: 2 });

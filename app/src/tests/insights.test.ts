@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { habitRows, lastDays, totals, weekdayAverages, weeklyMinutes } from '$lib/insights';
+import { habitByDay, habitRows, lastDays, programByDay, totals, weekdayAverages, weeklyMinutes } from '$lib/insights';
 import { newHabit } from '$lib/habits';
 
 beforeEach(() => {
@@ -43,5 +43,19 @@ describe('insights', () => {
     h.min = { '2026-11-09': 25, '2026-11-10': 25, '2026-09-01': 25 };
     expect(lastDays(3)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11']);
     expect(habitRows([h], 30)[0]).toMatchObject({ min: 50, done: 3, onTarget: 1, weeks: 8 });
+  });
+
+  it('lists each habit and each program by day, newest first', () => {
+    const h = newHabit('Read', 2, 0);
+    h.min = { '2026-11-09': 25, '2026-11-11': 50, '2026-08-01': 10 };
+    const days = ['2026-11-09', '2026-11-10', '2026-11-11'];
+    expect(habitByDay([h], days)).toEqual([
+      { id: h.id, name: 'Read', color: h.color, days: [{ day: '2026-11-11', min: 50 }, { day: '2026-11-09', min: 25 }] }
+    ]);
+    const apps = { '2026-11-11': { chrome: 120, Code: 60 }, '2026-11-09': { chrome: 30 } };
+    expect(programByDay(apps, days)).toEqual([
+      { name: 'chrome', days: [{ day: '2026-11-11', secs: 120 }, { day: '2026-11-09', secs: 30 }] },
+      { name: 'Code', days: [{ day: '2026-11-11', secs: 60 }] }
+    ]);
   });
 });

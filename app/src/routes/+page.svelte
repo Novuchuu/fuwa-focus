@@ -12,7 +12,9 @@
   import SettingsPanel from '$lib/SettingsPanel.svelte';
   import NotebookPanel from '$lib/NotebookPanel.svelte';
   import NavIcon from '$lib/NavIcon.svelte';
-  import { takeWidgetAction, takePairLink } from '$lib/native';
+  import { takeWidgetAction, takePairLink, watchStartLinks } from '$lib/native';
+  import { taskFromStartLink } from '$lib/startLink';
+  import { focusOnName } from '$lib/tasks';
   import SyncSheets from '$lib/SyncSheets.svelte';
   import SyncToast from '$lib/SyncToast.svelte';
   import WhatsNew from '$lib/WhatsNew.svelte';
@@ -121,6 +123,28 @@
     else if (a.act === 'open' && a.arg === 'shop') openPersonalize();
     else if (a.act === 'open') tab = (TABS.find(([id]) => id === a.arg)?.[0] ?? 'timer') as Tab;
   }
+  /* A fuwa-focus://start?task= link (startLink.ts). Names that arrive before hello wait until it is done. */
+  let queuedNames: string[] = [];
+  function applyStartNames(names: string[]) {
+    let changed = false;
+    for (const name of names) if (focusOnName(S, name)) changed = true;
+    if (!changed) return;
+    save();
+    tab = 'timer';
+  }
+  function onStartLinks(urls: string[]) {
+    const names = urls.map(taskFromStartLink).filter((n): n is string => !!n);
+    if (!names.length) return;
+    if (!S.onboarded) {
+      queuedNames.push(...names);
+      return;
+    }
+    applyStartNames(names);
+  }
+  $effect(() => {
+    if (!S.onboarded || !queuedNames.length) return;
+    applyStartNames(queuedNames.splice(0));
+  });
   function openPersonalize() {
     settingsGo.page = 'look';
     tab = 'settings';
@@ -182,11 +206,13 @@
       pcCloseToTray(S.tray);
       widgetTap();
       arrived();
+      watchStartLinks(onStartLinks).then((stop) => (gone ? stop() : (stopLinks = stop)));
       startSyncHost().then((f) => (stopHost = f));
       stopAuto = startAutoSync();
     }, ch ? 250 : 0);
     let stopAuto = () => {};
     let stopHost = () => {};
+    let stopLinks = () => {};
     window.addEventListener('keydown', onKey);
     /* A widget tap can bring the app back from the background, too. */
     const onShow = () => {
@@ -209,6 +235,7 @@
       stop();
       stopHost();
       stopAuto();
+      stopLinks();
     };
   }
 

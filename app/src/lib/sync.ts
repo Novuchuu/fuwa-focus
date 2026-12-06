@@ -232,7 +232,11 @@ function extra(only: Session[], all: Session[]): Extra {
     /* Sessions added by hand afterwards earn no petals; a timed one earns its minutes. */
     if (!s.added) out.petals += s.m;
   }
-  /* The day's bonus went with the device's first timed session that day; count it when that one is this side's own. */
+  /*
+   * Totals saved before 0.8.0 include 10 petals for the first timed session of a day. Count that when
+   * the session is this side's own, so a first sync does not drop petals someone already has. Sessions
+   * from 0.8.0 on do not add it to the saved total.
+   */
   const first = new Map<string, Session>();
   for (const s of all) {
     if (s.added) continue;

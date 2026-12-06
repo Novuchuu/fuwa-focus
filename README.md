@@ -35,6 +35,23 @@ Updates come from this folder, so the Updates section only appears on this PC. F
 The desktop app shows the time left in the taskbar, can stay on top of other windows (Settings), and
 starts or pauses with the Space key. Your data is kept on this PC only; Settings has backup and restore.
 
+## Opening Focus on a task
+
+Fuwa Plan can open Fuwa Focus with a task name already filled in. This stays on the device. There is no network request.
+
+```
+fuwa-focus://start?task=<urlencoded name>
+```
+
+- The scheme is `fuwa-focus`, the host is `start`, and the query parameter is `task`.
+- The name is UTF-8, percent-encoded the way `encodeURIComponent` does it. A space is `%20`. Example: `fuwa-focus://start?task=Lab%204`.
+- Windows registers the scheme for the current user (Tauri deep link), including when Focus is already installed. Android registers `fuwa-focus://start` on the app. If Focus is already open, the same link is handed to that window and the window comes forward.
+- Focus sets the timer's task to that name. An open task with the same name is selected. Otherwise a new task with that name is added and selected. The timer does not start by itself.
+- The name is cleaned like other names in the app: one line, at most 40 characters. An empty name does not change the task.
+- A link that is not `fuwa-focus://start` is ignored here. Pairing still uses `fuwafocus://pair`.
+
+When the session ends, it is saved under the task that was selected, the same as picking that task under "What are you working on?".
+
 ## What is in this folder
 
     Install Fuwa Focus.bat   build and install, in the update window

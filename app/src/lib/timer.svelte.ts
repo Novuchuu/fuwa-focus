@@ -7,13 +7,11 @@ import { allowNotifications, buzz, cancelEnd, keepAwake, notifyNow, scheduleEnd,
 import { ambientPlaying, playChime, startAmbient, stopAmbient, wake, type Phrase } from './audio';
 import { activeLook, speakMoment, soundFile } from './mine.svelte';
 import { creditSession, currentWeek, minutesOn } from './habits';
-import { prune, KEEP_SESSIONS, newSessionId, DAILY_BONUS } from './together';
+import { prune, KEEP_SESSIONS, newSessionId } from './together';
 import { pushLive, type LiveTimer } from './native';
 import { companionOf } from './looks';
 import { newNote, KEEP_NOTES } from './notes';
 import type { Mode, NoteMedia, SavedTimer, Style } from './types';
-
-/** Petals for the first finished focus session of a day. */
 
 /** Flowtime counts up with no end, so its session is simply a very long one: it stops by itself after this many minutes. */
 export const FLOW_CAP = 180;
@@ -224,11 +222,11 @@ function finish(at: number, mins = S.dur.focus): void {
     return;
   }
   const td = day(new Date(at));
-  const bonus = S.lastBonus === td ? 0 : DAILY_BONUS;
   /* The count toward the long break starts fresh each day, like sitting down for a new set of four. */
   if (S.lastBonus !== td) S.count = 0;
   S.lastBonus = td;
-  S.petals += mins + bonus;
+  /* Petals are the minutes focused. A saved total is left as it is; nothing is taken off for time already counted. */
+  S.petals += mins;
   S.count++;
   const h = S.habits.find((x) => x.id === S.link);
   /* The task it was for, if one was picked (tasks.ts): saved on the session, so its minutes add up. */
@@ -276,7 +274,7 @@ function finish(at: number, mins = S.dur.focus): void {
   }
   T.began = false;
   T.mood = 'done';
-  T.done = { earned: mins + bonus, bonus, habit: h ? h.name : '', toGo: h && !ticked ? minutesOn(h, td) + ' of ' + h.mins + ' min' : '', auto, week, mins };
+  T.done = { earned: mins, bonus: 0, habit: h ? h.name : '', toGo: h && !ticked ? minutesOn(h, td) + ' of ' + h.mins + ' min' : '', auto, week, mins };
   T.recallFor = h ? h.name : 'Misc';
   T.recallId = h ? h.id : '';
   T.recallAt = at;

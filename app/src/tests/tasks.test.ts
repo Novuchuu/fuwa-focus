@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sanitize } from '$lib/store.svelte';
 import { merge, syncedPart, DEVICE_ONLY } from '$lib/sync';
-import { newTask, openTasks, doneTasks, pickedTask, pickTask, pickHabit, taskMinutes, setDone, removeTask, restoreTask } from '$lib/tasks';
+import { newTask, openTasks, doneTasks, pickedTask, pickTask, pickHabit, taskMinutes, setDone, removeTask, restoreTask, focusOnName } from '$lib/tasks';
 import type { AppState, Habit, Task } from '$lib/types';
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
@@ -43,6 +43,19 @@ describe('tasks in saved data', () => {
 });
 
 describe('picking and finishing', () => {
+  it('a start name selects an open task, or adds one', () => {
+    const s = state({ habits: [habit('h1')], tasks: [task('t1', { name: 'Lab 4', h: 'h1' })] });
+    expect(focusOnName(s, '  Lab   4 ')).toBe(true);
+    expect(s.task).toBe('t1');
+    expect(s.link).toBe('h1');
+    expect(s.tasks).toHaveLength(1);
+    expect(focusOnName(s, 'Essay')).toBe(true);
+    expect(s.tasks.map((t) => t.name)).toEqual(['Lab 4', 'Essay']);
+    expect(pickedTask(s)?.name).toBe('Essay');
+    expect(s.link).toBe('');
+    expect(focusOnName(s, '   ')).toBe(false);
+  });
+
   it('picking a task points the timer at its habit; picking a habit clears the task', () => {
     const s = state({ habits: [habit('h1')], tasks: [task('t1', { h: 'h1' }), task('t2')] });
     pickTask(s, 't1');

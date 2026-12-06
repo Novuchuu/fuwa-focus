@@ -149,7 +149,7 @@ export interface AppState {
   you: string;
   /** Companions and sounds made on this device. Their pictures and audio are files in IndexedDB (mine.svelte.ts), not in here. */
   mine: { companions: MyCompanion[]; sounds: MySound[]; themes: MyTheme[] };
-  /** Date the first-session-of-the-day bonus was last paid. */
+  /** The day the long-break count last started over. It starts fresh each day. */
   lastBonus: string;
   /** How "Edit" shows the habits: week calendars or the 17-week grid. (The look back that used to be a third view is under All together > Looking back.) */
   view: 'cal' | 'grid';
