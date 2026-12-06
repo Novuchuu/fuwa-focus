@@ -175,10 +175,12 @@ export interface AppState {
   /** This device: the newer version whose banner got "Later" (it comes back for an even newer one), and the older device and version whose banner got "OK" ("name|version"). */
   updLater: string;
   oldOk: string;
-  /** Desktop app: show the music strip when another program is playing something. */
+  /** Desktop and Android: show the music strip when another program is playing something. */
   music: boolean;
-  /** Desktop app, off unless switched on: record which programs are in front during focus sessions. */
+  /** Off unless switched on: record which programs are in front during focus sessions. Desktop and Android. */
   track: boolean;
+  /** Windows, off unless switched on: Settings may check this app's GitHub releases for a signed update. */
+  releaseUpdates: boolean;
   /** Seconds per program per day while focusing: { "2026-11-16": { chrome: 1260 } }. Only filled when `track` is on. */
   apps: Record<string, Record<string, number>>;
   /**

@@ -3,7 +3,7 @@
   import { backStep } from './back.svelte';
   import { S, save, flushSave } from './store.svelte';
   import { homeTaps, settingsGo } from './nav.svelte';
-  import { inApp, onPhone, onDesktopApp, onWindowsApp, allowNotifications, setReminder, keepOnTop, openBackups, updateInfo, updateStart, pcAutostart, pcSetAutostart, pcCloseToTray, type UpdateInfo } from './native';
+  import { inApp, onPhone, onDesktopApp, onWindowsApp, allowNotifications, setReminder, keepOnTop, openBackups, updateInfo, updateStart, pcAutostart, pcSetAutostart, pcCloseToTray, phoneMediaAllowed, phoneUsageAllowed, openPhoneMediaAccess, openPhoneUsageAccess, releaseCheck, releaseInstall, type UpdateInfo } from './native';
   import { onMount, tick } from 'svelte';
   import { CHIMES, AMBIENTS, type ChimeId } from './sounds';
   import { ambientPlaying, playChime, startAmbient, wake } from './audio';
@@ -85,9 +85,70 @@
     flushSave();
     if (!(await updateStart())) updMsg = "The updater couldn't start. Run \"Update desktop app\" in the project folder instead.";
   }
+  const phoneShell = inApp() && onPhone();
+  let mediaAccess = $state<boolean | null>(null);
+  let usageAccess = $state<boolean | null>(null);
+  let mediaExplain = $state(false);
+  let usageExplain = $state(false);
+  function refreshPhoneAccess() {
+    if (!phoneShell) return;
+    mediaAccess = phoneMediaAllowed();
+    usageAccess = phoneUsageAllowed();
+  }
+  /* Turning the switch on explains the permission. It does not open Android's page until the button is pressed. */
+  function changeMusic() {
+    save();
+    if (!phoneShell || !S.music) {
+      mediaExplain = false;
+      return;
+    }
+    mediaAccess = phoneMediaAllowed();
+    if (mediaAccess === false) mediaExplain = true;
+  }
+  function changeTrack() {
+    save();
+    if (!phoneShell || !S.track) {
+      usageExplain = false;
+      return;
+    }
+    usageAccess = phoneUsageAllowed();
+    if (usageAccess === false) usageExplain = true;
+  }
+
+  /* Windows: a signed update from this repo's GitHub releases. Off until the switch is on, and only when asked. */
+  let relMsg = $state('');
+  let relOffer = $state<{ version: string; notes: string } | null>(null);
+  let relBusy = $state(false);
+  async function checkRelease() {
+    if (!S.releaseUpdates || relBusy) return;
+    relBusy = true;
+    relMsg = '';
+    relOffer = null;
+    const r = await releaseCheck();
+    relBusy = false;
+    if (r.error) relMsg = r.error;
+    else if (!r.offer) relMsg = 'You have the latest version.';
+    else relOffer = r.offer;
+  }
+  async function installRelease() {
+    if (!S.releaseUpdates || relBusy) return;
+    relBusy = true;
+    relMsg = 'Downloading the signed update. Fuwa Focus will close when the installer starts. Your data is kept.';
+    flushSave();
+    const err = await releaseInstall();
+    relBusy = false;
+    if (err) relMsg = err;
+  }
+
   onMount(() => {
     checkUpdates(false);
     pcAutostart().then((on) => (autostart = on));
+    refreshPhoneAccess();
+    const onVis = () => {
+      if (!document.hidden) refreshPhoneAccess();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
   });
 
   /* Windows: starting with Windows lives in Windows' own list, not in the app's data. */
@@ -178,15 +239,6 @@
       {/if}
       <label class="c" for="onTop"><input type="checkbox" id="onTop" bind:checked={S.onTop} onchange={() => { save(); keepOnTop(S.onTop); }} /> Keep this window on top of other windows</label>
     </div>
-    <div class="set">
-      <h3>Music</h3>
-      <label class="c" for="music"><input type="checkbox" id="music" bind:checked={S.music} onchange={save} /> Show music controls when something is playing</label>
-    </div>
-    <div class="set">
-      <h3>Apps during focus</h3>
-      <label class="c" for="track"><input type="checkbox" id="track" bind:checked={S.track} onchange={save} /> Keep track of which apps I use during focus sessions</label>
-      <p class="sub">Only app names and times, while the focus clock runs. Stays on this PC.{#if Object.keys(S.apps).length}{' '}<button class="lnk" type="button" onclick={() => { S.apps = {}; save(); }}>Clear what's recorded</button>{/if}</p>
-    </div>
   {:else}
     <div class="set">
       <h3>Phone</h3>
@@ -199,6 +251,51 @@
           <label class="c top" for="lockPriv"><input type="checkbox" id="lockPriv" bind:checked={S.lock.private} onchange={changeLock} /> <span>Hide what I'm working on<small class="sub">Shows "Focus" instead of the habit's name.</small></span></label>
         {/if}
         {#if lockMsg}<p class="sub msg">{lockMsg}</p>{/if}
+      {/if}
+    </div>
+  {/if}
+
+  {#if onDesktopApp() || phoneShell}
+    <div class="set">
+      <h3>Music</h3>
+      <label class="c" for="music"><input type="checkbox" id="music" bind:checked={S.music} onchange={changeMusic} /> Show music controls when something is playing</label>
+      {#if phoneShell}
+        <p class="sub">On this phone the title comes from notification access. Fuwa Focus reads the song, the artist, and the play buttons. It does not keep your other notifications, and nothing leaves the phone.</p>
+        {#if S.music && mediaAccess === false}
+          {#if mediaExplain}
+            <p class="sub">Android opens its own settings next. You can say no. The timer still works, and the music strip stays hidden.</p>
+            <div class="row">
+              <button class="btn sm" type="button" onclick={openPhoneMediaAccess}>Open notification access</button>
+              <button class="btn sm" type="button" onclick={() => (mediaExplain = false)}>Not now</button>
+            </div>
+          {:else}
+            <button class="btn sm" type="button" onclick={() => (mediaExplain = true)}>Allow notification access</button>
+          {/if}
+        {:else if S.music && mediaAccess === true}
+          <p class="sub">Notification access is on. The strip shows only while something is playing.</p>
+        {/if}
+      {/if}
+    </div>
+    <div class="set">
+      <h3>Apps during focus</h3>
+      <label class="c" for="track"><input type="checkbox" id="track" bind:checked={S.track} onchange={changeTrack} /> Keep track of which apps I use during focus sessions</label>
+      {#if phoneShell}
+        <p class="sub">Off unless you turn it on. While the focus clock runs, this records the name of the app in front and for how long. No window titles and no web addresses. It stays on this phone. Android calls this usage access.{#if Object.keys(S.apps).length}{' '}<button class="lnk" type="button" onclick={() => { S.apps = {}; save(); }}>Clear what's recorded</button>{/if}</p>
+        {#if S.track && usageAccess === false}
+          {#if usageExplain}
+            <p class="sub">Android opens its own settings next. You can say no. Nothing is recorded, and the timer still works.</p>
+            <div class="row">
+              <button class="btn sm" type="button" onclick={openPhoneUsageAccess}>Open usage access</button>
+              <button class="btn sm" type="button" onclick={() => (usageExplain = false)}>Not now</button>
+            </div>
+          {:else}
+            <button class="btn sm" type="button" onclick={() => (usageExplain = true)}>Allow usage access</button>
+          {/if}
+        {:else if S.track && usageAccess === true}
+          <p class="sub">Usage access is on. Only app names and times are kept, on this phone.</p>
+        {/if}
+      {:else}
+        <p class="sub">Only app names and times, while the focus clock runs. Stays on this PC.{#if Object.keys(S.apps).length}{' '}<button class="lnk" type="button" onclick={() => { S.apps = {}; save(); }}>Clear what's recorded</button>{/if}</p>
       {/if}
     </div>
   {/if}
@@ -269,6 +366,31 @@
     </div>
   {/if}
 
+  {#if onWindowsApp()}
+    <div class="set" id="github-updates">
+      <h3>Updates from GitHub</h3>
+      <label class="c top" for="releaseUpdates">
+        <input type="checkbox" id="releaseUpdates" bind:checked={S.releaseUpdates} onchange={() => { save(); relOffer = null; relMsg = ''; }} />
+        <span>Look for signed updates<small>Off unless you turn it on. Check runs only when you press the button. It looks at this app's GitHub releases and sends nothing about this PC.</small></span>
+      </label>
+      {#if S.releaseUpdates}
+        {#if relOffer}
+          <p class="sub"><strong>Version {relOffer.version} is ready.</strong></p>
+          {#if relOffer.notes}<p class="relNotes">{relOffer.notes}</p>{/if}
+          <div class="row">
+            <button class="btn sm" type="button" disabled={relBusy} onclick={installRelease}>Download and install</button>
+            <button class="btn sm" type="button" disabled={relBusy} onclick={() => (relOffer = null)}>Not now</button>
+          </div>
+        {:else}
+          <div class="row">
+            <button class="btn sm" type="button" id="relCheck" disabled={relBusy} onclick={checkRelease}>Check for updates</button>
+          </div>
+        {/if}
+        {#if relMsg}<p class="sub msg" aria-live="polite">{relMsg}</p>{/if}
+      {/if}
+    </div>
+  {/if}
+
   <div class="set">
     <h3>Your data</h3>
     {#if onDesktopApp()}
@@ -294,3 +416,7 @@
   </div>
   {/if}
 </section>
+
+<style>
+  .relNotes{margin:0;font-size:.85rem;color:var(--ink-soft);overflow-wrap:anywhere;white-space:pre-wrap}
+</style>

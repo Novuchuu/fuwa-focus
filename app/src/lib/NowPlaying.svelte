@@ -1,22 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { S } from './store.svelte';
-  import { mediaNow, mediaAct, mediaOpen, onDesktopApp, type Playing } from './native';
-  import { prettyApp } from './apps';
+  import { mediaNow, mediaAct, mediaOpen, inApp, type Playing } from './native';
+  import { playerLabel } from './apps';
 
   /*
-   * A small strip that appears when something on this PC is playing (YouTube Music in a browser, Spotify,
-   * a video...) with previous / play-pause / next. It talks to whatever Windows says is the current player,
-   * the same one the keyboard media keys control, so no account or network access is involved.
+   * A small strip that appears when something on this device is playing (YouTube Music, Spotify, a video...)
+   * with previous / play-pause / next. On Windows it talks to the player the keyboard media keys control.
+   * On Android it uses notification access, and only after that is turned on. No account or network.
    * The title comes from another program, so it is only ever shown as plain text.
    */
   let now = $state<Playing | null>(null);
   let timer: ReturnType<typeof setInterval> | undefined;
-  /* "chrome.exe" -> "Chrome"; Store apps report an id like "Name_abc!App", which is not worth showing. */
-  const player = $derived.by(() => {
-    const s = now?.source ?? '';
-    return /\.exe$/i.test(s) ? prettyApp(s.replace(/\.exe$/i, '')) : /^[A-Za-z]{2,20}$/.test(s) ? prettyApp(s) : '';
-  });
+  const player = $derived(playerLabel(now?.source ?? ''));
 
   async function refresh() {
     now = S.music ? await mediaNow() : null;
@@ -27,7 +23,7 @@
     setTimeout(refresh, 500);
   }
   onMount(() => {
-    if (!onDesktopApp()) return;
+    if (!inApp()) return;
     refresh();
     timer = setInterval(() => !document.hidden && refresh(), 2500);
     return () => clearInterval(timer);

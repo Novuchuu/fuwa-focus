@@ -3,6 +3,13 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [0.9.0] - 2026-12-06
+
+### Added
+- **Signed updates on Windows.** Settings → Updates from GitHub can look for a newer installer on this app's GitHub releases. It is off until you turn it on, and it only checks when you press the button. The download has to match a Tauri updater signature. Nothing about this PC is sent.
+- **Music controls on Android.** The strip can show the song that's playing and use play, pause, and skip. Android calls this notification access. The app explains that before opening the setting, reads only the current song, and hides the strip if you say no.
+- **Apps during focus on Android.** While the focus clock runs, Fuwa Focus can record the name of the app in front and for how long. Android calls this usage access. It is off unless you turn it on, it stays on the phone, and nothing is recorded if you say no.
+
 ## [0.8.0] - 2026-12-06
 
 ### Changed
@@ -251,6 +258,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.9.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.9.0
 [0.8.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.8.0
 [0.7.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.1
 [0.7.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.0

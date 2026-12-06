@@ -18,7 +18,7 @@ can send it to friends. Windows will warn that it is from an unknown publisher, 
 
 ## Updating
 
-After the code in `app/` changes, either:
+On the PC that has this folder, after the code in `app/` changes, either:
 
 - open Fuwa Focus > Settings > **Updates** and press **Update now**, or
 - double-click **`Update desktop app.bat`**.
@@ -27,8 +27,10 @@ Both open the same update window: it rebuilds, installs the new version over the
 and opens the app again. Your data is kept. If something goes wrong the window shows the reason, and
 `tools\last-update-log.txt` has the full output.
 
-Updates come from this folder, so the Updates section only appears on this PC. Friends need a new
-`Fuwa Focus Setup.exe` until updates are published online.
+That rebuild only exists on the PC with this folder. On other Windows PCs, Settings > **Updates from GitHub**
+can download a signed installer from this repo's GitHub releases. It is off until someone turns it on, and it
+only checks when they press the button. See `RELEASING.md` for the signing key and `latest.json`. The first
+copy of a version that includes this still has to be installed from `Fuwa Focus Setup.exe`.
 
 `Fuwa Focus.bat` opens the installed app (and installs it first if it is missing).
 

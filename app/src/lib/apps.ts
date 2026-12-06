@@ -1,5 +1,5 @@
 /*
- * Which programs were in front while a focus session was counting, and for how long. Desktop app only, and
+ * Which programs were in front while a focus session was counting, and for how long. Desktop and Android, and
  * only when the person has switched it on in Settings. What is kept is a program name and a number of seconds
  * per day: no window titles, no web addresses, nothing typed. It stays on this device like everything else.
  *
@@ -8,7 +8,7 @@
  */
 import { S, save } from './store.svelte';
 import { today } from './dates';
-import { frontApp, onDesktopApp } from './native';
+import { frontApp, inApp } from './native';
 
 export type AppLog = Record<string, Record<string, number>>;
 
@@ -37,6 +37,14 @@ const NICE: Record<string, string> = {
 };
 export const prettyApp = (name: string): string => NICE[name.toLowerCase()] ?? name;
 
+/** A short name for the music strip. A Windows file name is tidied; a phone sends the app's own label. */
+export function playerLabel(source: string): string {
+  const s = source.trim();
+  if (/\.exe$/i.test(s)) return prettyApp(s.replace(/\.exe$/i, '')).slice(0, 40);
+  if (!s || /[./\\]/.test(s)) return '';
+  return prettyApp(s).slice(0, 40);
+}
+
 export const spanText = (secs: number): string => {
   const m = Math.round(secs / 60);
   return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min';
@@ -48,7 +56,7 @@ let unsaved = 0;
 
 /** Called from the timer's tick. `counting` is true only while a focus session is actually running. */
 export function sampleApp(counting: boolean): void {
-  if (!counting || !S.track || !onDesktopApp()) {
+  if (!counting || !S.track || !inApp()) {
     last = 0;
     return;
   }

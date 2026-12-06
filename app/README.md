@@ -29,8 +29,9 @@ Android needs Android Studio with the SDK and NDK:
     src/lib/timer.svelte.ts    timer logic: ticking, finishing, petals, breaks, flip-to-focus, chime, custom timers
     src/lib/styles.ts          the four timer styles (Pomodoro, Simple timer, Habit length, Flowtime) and their wording
     src/lib/habits.ts          week / month / grid calculations for habits, and minute targets (creditSession)
-    src/lib/NowPlaying.svelte  desktop: the music strip (what another program is playing, with controls)
-    src/lib/apps.ts            desktop, opt-in: which programs were in front during focus sessions
+    src/lib/NowPlaying.svelte  the music strip (Windows media keys, or Android notification access)
+    src/lib/apps.ts            opt-in: which programs were in front during focus (Windows, or Android usage access)
+    src-tauri/src/release.rs   Windows: optional signed update from this repo's GitHub releases
     src-tauri/src/lib.rs       native commands: widget data, media_now / media_act (music strip), front_app
     src-tauri/src/front.rs     the program in front, and bringing a program's window forward (Windows)
     src-tauri/src/update.rs    update from the project folder on this PC (Settings > Updates)

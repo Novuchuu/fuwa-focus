@@ -61,4 +61,73 @@ If the key is missing, `build-apk.bat` falls back to the test key in `apk\debug.
 `apk\build-log.txt`. Don't publish an APK built that way.
 
 The Windows installer is not code-signed (that needs a paid certificate), so Windows shows an "unknown publisher"
-warning: More info → Run anyway.
+warning: More info → Run anyway. A signed in-app update uses a different key, below, and Windows may still show
+that same warning when the installer runs.
+
+## Signed updates for Windows
+
+Settings → **Updates from GitHub** (0.9.0 and later) can offer a newer installer to someone who doesn't have this
+folder. It is off until they turn it on, and it only looks when they press **Check for updates**. The app requests
+one address and nothing else:
+
+`https://github.com/Novuchuu/fuwa-focus/releases/latest/download/latest.json`
+
+It sends no account, no device id, and no version in that address. The installer URL inside `latest.json` has to be
+`https://github.com/Novuchuu/fuwa-focus/releases/download/v<version>/fuwa-focus-<version>-setup.exe`. Anything else
+is refused. The file has to match a Tauri updater signature, including the version written into the signature.
+GitHub may redirect the download to its own release-asset host (`release-assets.githubusercontent.com` or
+`objects.githubusercontent.com`). That redirect is how GitHub delivers a release file. The app does not use any
+other update server.
+
+`build-all.bat` and `make-release.bat` in fuwa-dev are unchanged. A build without the key below still succeeds,
+and that copy's Check button says it has no update key and does not contact GitHub.
+
+### The key (once, not in git)
+
+On the PC that builds releases, from `app\`:
+
+```
+npm run tauri signer generate -w %USERPROFILE%\.fuwa\fuwa-focus-updater.key
+```
+
+Needs the Tauri CLI 2.12 or newer (`@tauri-apps/cli` in `app\package.json` is `^2`). The command prints a public
+key, one line. The file it writes is the private key. Do not commit either. `.gitignore` ignores `*.key`.
+
+Before the build that you ship, set these in that terminal. The public key is compiled into the app, so it has to
+be set before `tauri build`, not after:
+
+```
+set TAURI_SIGNING_PRIVATE_KEY=<the contents of the .key file>
+set TAURI_SIGNING_PUBLIC_KEY=<the public key line>
+```
+
+Set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as well only if you gave the key a password. Leave it unset otherwise.
+Do not put the private key on the command line.
+
+`make-release.bat` in this folder still calls fuwa-dev's script. If `TAURI_SIGNING_PRIVATE_KEY` is set when that
+finishes, it then runs `tools\updater-release.ps1` and uploads `latest.json` onto the release it just published.
+If the variable is not set, it publishes exactly what it did before and prints one line saying there is no in-app
+update file.
+
+You can also sign an installer that `build-all.bat` already put in `release\<version>\`:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\updater-release.ps1
+```
+
+That writes `release\<version>\latest.json`. The signature is inside that file. The setup exe keeps the name
+`fuwa-focus-<version>-setup.exe`.
+
+### If a GitHub Actions workflow builds the installer later
+
+The same names, which `tauri signer sign` and this app already read:
+
+| Name | Kind | What it is |
+| --- | --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | Actions secret | Private key contents |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Actions secret | Only when the key has a password |
+| `TAURI_SIGNING_PUBLIC_KEY` | Variable, not a secret | Public key line, present for the build |
+
+Do not generate the key in Actions, and do not commit it. The workflow should upload `latest.json` next to the
+setup exe. `createUpdaterArtifacts` stays off in `tauri.conf.json`, so a normal `tauri build` does not require
+the private key and does not fail the existing build.
