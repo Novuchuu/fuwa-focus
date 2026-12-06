@@ -94,6 +94,12 @@ jobs:
         working-directory: app
         run: npm run verify
 
+      # tauri-build refuses to compile unless binaries/fuwa-syncd-<triple> exists.
+      # build-all.bat reaches the same step through `npm run tauri build`.
+      - name: Stage the background sync helper
+        working-directory: app
+        run: npm run build:syncd
+
       - name: Cargo check
         working-directory: app/src-tauri
         run: cargo +stable check

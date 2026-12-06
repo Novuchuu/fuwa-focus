@@ -1,6 +1,6 @@
 [package]
 name = "fuwa-focus"
-version = "0.10.0"
+version = "0.10.1"
 description = "A soft, floral focus timer and habit tracker"
 authors = ["you"]
 edition = "2024"
@@ -65,7 +65,7 @@ ndk-context = "0.1"
 # Background sync helper. Registered with Windows only after the switch is turned on.
 [[bin]]
 name = "fuwa-syncd"
-path = "../../../fuwa-core/rust/src/bin/fuwa-syncd.rs"
+path = "src/bin/fuwa-syncd.rs"
 
 # Computers only: one copy of the app at a time (a second start brings the open window forward).
 # Windows updates from GitHub Releases use the Tauri updater (signature check). Android does not.

@@ -27,6 +27,7 @@ import {
   explainFailure,
   fingerprint,
   isLargeChange,
+  absorbHistory,
   readNotes,
   rememberSync,
   undoDocument,
@@ -58,7 +59,7 @@ import {
   syncAway,
   syncAwayCollect,
   syncAwayPublish,
-  syncConsumeWake,
+  syncHistory,
   backgroundDue,
   clearBackgroundDue,
   type SyncPeer
@@ -353,7 +354,8 @@ export async function undoSync(): Promise<void> {
 
 export async function loadBackground(): Promise<void> {
   sync.background = await syncBackground();
-  sync.history = readNotes(APP);
+  const extra = await syncHistory();
+  sync.history = extra.length ? absorbHistory(APP, extra) : readNotes(APP);
 }
 
 export async function setBackground(on: boolean): Promise<void> {
@@ -373,12 +375,10 @@ export async function setBackground(on: boolean): Promise<void> {
   }
 }
 
-/** A wake file or a background tick: sync, then clear the tick. No notification. */
+/** An Android background tick: sync, then clear the tick. No notification. The Windows helper syncs on its own. */
 export async function catchUp(): Promise<void> {
   if (!canSync() || sync.busy) return;
-  const wake = await syncConsumeWake().catch(() => false);
-  const due = backgroundDue();
-  if (!wake && !due) return;
+  if (!backgroundDue()) return;
   await refreshPeers();
   for (const p of sync.peers) {
     if (versionState(p) === 'update-me' || versionState(p) === 'update-them') continue;
@@ -388,7 +388,7 @@ export async function catchUp(): Promise<void> {
       /* not home */
     }
   }
-  if (due) clearBackgroundDue();
+  clearBackgroundDue();
 }
 
 if (typeof window !== 'undefined') {

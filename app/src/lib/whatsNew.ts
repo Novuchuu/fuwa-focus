@@ -11,6 +11,21 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.10.1',
+    items: [
+      { icon: '✿', title: 'Petals from focus', text: 'Petals come only from minutes you focus. The petals you already have stay.' },
+      { icon: '📅', title: 'Day by day', text: 'Looking back shows each habit and each program, one day at a time.' },
+      { icon: '→', title: 'Open on a task', text: 'A link can open Focus with the task name already filled in.' },
+      { icon: '♪', title: 'Music on your phone', text: 'The music strip can show what\'s playing. It explains notification access first, and the song title stays on the phone.' },
+      { icon: '▣', title: 'Apps during focus', text: 'On Android you can record which app was in front during a focus session. Usage access is optional, and you can say no.' },
+      { icon: '↓', title: 'A checked update', text: 'An installer from a paired phone or from GitHub opens only after its signature checks out. You choose when to install it.' },
+      { icon: '🔄', title: 'Several devices, one result', text: 'A habit renamed on one device and recolored on another both stick. Minutes, ticks and petals still add up. A device on 0.7.1 needs this update before it can sync.' },
+      { icon: '🤫', title: 'Quiet sync', text: 'Background sync and the away-from-home folder stay off until you turn them on. On Windows a small helper can sync while Focus is closed. No notification.' },
+      { icon: '📍', title: 'Only places you trust', text: 'You can type a hotspot or a USB address. A public address is refused, and a lost device is not introduced again.' },
+      { icon: '🧪', title: 'A local helper for other apps', text: 'On the computer, Settings can turn on a local MCP server. It listens only on this computer, and it stays off until you ask.' }
+    ]
+  },
+  {
     v: '0.10.0',
     items: [
       { icon: '🔄', title: 'Several devices, one result', text: 'A habit renamed on one device and recolored on another both stick. Minutes, ticks and petals still add up. A device on 0.9.0 needs this update before it can sync.' },
