@@ -12,6 +12,7 @@
   import { keyOf, addDays } from './together';
   import { day } from './dates';
   import { newNote, bookOf, openQuestions, answered, thisWeek, bookParts, search, pickFor, agoText, byDay, NOTE_MAX, KEEP_NOTES, SNOOZE_DAYS, answer, snooze, isAnswered, hasOpenQuestion, questionsOf, type Q } from './notes';
+  import { alive } from '@fuwa/core/merge';
   import { plainText } from './md';
   import { dropNoteFiles } from './mine.svelte';
   import { drafts, draftFor, keepDraft } from './drafts.svelte';
@@ -79,7 +80,7 @@
   const books = $derived.by(() => {
     /* Archived habits' notebooks stay on the shelf, after the others and softer, so old notes are easy to find. */
     const row = (h: (typeof S.habits)[number]) => ({ b: h.id, name: h.name, color: colorHex(h.color), n: S.notes.filter((x) => bookOf(x, S.habits) === h.id).length, arch: !!h.arch });
-    const shown = S.habits.filter((h) => !h.hide);
+    const shown = alive(S.habits).filter((h) => !h.hide);
     const out = [...shown.filter((h) => !h.arch).map(row), ...shown.filter((h) => h.arch).map(row).filter((x) => x.n > 0)];
     const loose = S.notes.filter((x) => bookOf(x, S.habits) === '').length;
     if (loose) out.push({ b: '', name: 'Loose notes', color: '', n: loose, arch: false });
@@ -87,7 +88,7 @@
   });
   /* Notebooks hidden from the shelf (⋯ → Hide from the shelf). They still open from "Hidden notebooks" and still get notes. */
   const hiddenBooks = $derived(
-    S.habits
+    alive(S.habits)
       .filter((h) => h.hide)
       .map((h) => ({ b: h.id, name: h.name, color: colorHex(h.color), n: S.notes.filter((x) => bookOf(x, S.habits) === h.id).length, arch: !!h.arch }))
   );
@@ -280,7 +281,7 @@
   let chap = $state<string>('');
   const bookId = $derived(view.kind === 'book' ? view.b : null);
   const bookHabit = $derived(bookId === null ? null : (S.habits.find((h) => h.id === bookId) ?? null));
-  const chapters = $derived(S.labs.chapters && bookHabit && bookHabit.ch.length ? bookHabit.ch.slice().reverse() : []);
+  const chapters = $derived(S.labs.chapters && bookHabit && bookHabit.ch.length ? alive(bookHabit.ch).slice().reverse() : []);
   $effect(() => {
     /* Opening a notebook starts on its current chapter. */
     void view;
@@ -307,7 +308,7 @@
       {#if !fixed}
         <label class="sub small" for="nbHabit">Which notebook</label>
         <select id="nbHabit" bind:value={draftB}>
-          {#each S.habits as h (h.id)}<option value={h.id}>{h.name}</option>{/each}
+          {#each alive(S.habits) as h (h.id)}<option value={h.id}>{h.name}</option>{/each}
           <option value="">Loose notes (no habit)</option>
         </select>
       {/if}

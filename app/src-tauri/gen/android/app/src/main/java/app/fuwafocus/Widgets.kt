@@ -279,6 +279,7 @@ class DayChange : BroadcastReceiver() {
         FocusWidget.refresh(ctx)
         try { FuwaWidgets.refreshAll(ctx) } catch (_: Exception) {}
         try { FuwaWidgets.scheduleMidnight(ctx) } catch (_: Exception) {}
+        try { app.fuwa.core.BackgroundSync.schedule(ctx) } catch (_: Exception) {}
       }
     }
   }

@@ -7,15 +7,22 @@ import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import android.webkit.JavascriptInterface
+import app.fuwa.core.BackgroundSync
 import app.fuwa.core.padForSystemBars
 
 class MainActivity : TauriActivity() {
   // Sync: many phones drop broadcasts on the Wi-Fi unless an app asks for them. While the app is open it does,
   // so other devices can find this phone (phone-to-phone sync); let go as soon as it's in the background.
   private var wifiLock: WifiManager.MulticastLock? = null
+  private var web: WebView? = null
 
   override fun onResume() {
     super.onResume()
+    // A background tick only sets a flag. The page syncs, then clears it. No notification.
+    if (BackgroundSync.due(this)) {
+      web?.evaluateJavascript("window.__fuwaBackgroundSync&&window.__fuwaBackgroundSync()", null)
+    }
     try {
       val lock = wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
         .createMulticastLock("fuwa-sync").also { it.setReferenceCounted(false); wifiLock = it }
@@ -59,6 +66,8 @@ class MainActivity : TauriActivity() {
   @SuppressLint("JavascriptInterface")
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    web = webView
+    webView.addJavascriptInterface(BackgroundBridge(this), "FuwaBackground")
     webView.addJavascriptInterface(FileBridge(this), "FuwaFiles")
     webView.addJavascriptInterface(WidgetActions.Bridge(), "FuwaWidget")
     // The timer on the lock screen (LiveTimer.kt) and the app icon picker (IconSwitcher.kt).
@@ -75,5 +84,18 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(UsageBridge.Bridge(this), "FuwaUsage")
     // The page's first picture is ready, so the opening screen can go (Launch.kt).
     webView.addJavascriptInterface(Launch.Bridge(this), "FuwaLaunch")
+  }
+}
+
+/** The page asks whether a background tick is waiting. The alarm itself shows nothing. */
+class BackgroundBridge(private val activity: MainActivity) {
+  @JavascriptInterface fun due(): Boolean = BackgroundSync.due(activity)
+
+  @JavascriptInterface fun clearDue() {
+    BackgroundSync.clearDue(activity)
+  }
+
+  @JavascriptInterface fun setEnabled(on: Boolean) {
+    BackgroundSync.setEnabled(activity, on)
   }
 }

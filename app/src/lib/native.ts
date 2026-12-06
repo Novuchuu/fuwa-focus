@@ -714,6 +714,10 @@ export interface SyncPeer {
   best_by?: string;
   /** 'phone' or 'pc' ('' when it hasn't said: an older version, which on a phone means a PC). */
   kind?: string;
+  /** The device that introduced this one, when they have not synced directly yet. */
+  via?: string;
+  /** The paired phone has this version's Windows installer saved. */
+  setup?: boolean;
 }
 /** What the PC shows while pairing: the QR code picture (SVG), the 6 digits and how long they work. */
 export interface PairOffer {
@@ -738,7 +742,10 @@ export async function syncPeers(): Promise<SyncPeer[]> {
       apk: p.apk === true,
       skew: Number.isFinite(Number(p.skew)) ? Math.trunc(Number(p.skew)) : 0,
       best_v: /^[0-9A-Za-z.-]{1,24}$/.test(String(p.best_v ?? '')) ? String(p.best_v) : '',
-      best_by: String(p.best_by ?? '').slice(0, 40)
+      best_by: String(p.best_by ?? '').slice(0, 40),
+      kind: p.kind === 'phone' || p.kind === 'pc' ? p.kind : '',
+      via: String(p.via ?? '').slice(0, 40),
+      setup: p.setup === true
     }));
   } catch {
     return [];
@@ -856,7 +863,7 @@ export async function syncPair(how: { link: string } | { code: string }): Promis
 }
 
 /** Phone: start a sync. Returns the PC's data and, when both still have it, what they last agreed on. */
-export async function syncOpen(id: string): Promise<{ data: string; base: string | null }> {
+export async function syncOpen(id: string): Promise<{ data: string; base: string | null; delta?: boolean; compat?: boolean }> {
   try {
     return await invoke<{ data: string; base: string | null }>('sync_open', { id });
   } catch (e) {
@@ -883,6 +890,159 @@ export async function syncFinish(merged: string, wanted: string[]): Promise<numb
 
 export function syncCancel(): void {
   if (canSync()) invoke('sync_cancel').catch(() => {});
+}
+
+/** Drop a lost device so a later introduction cannot bring it back. */
+export async function syncRevoke(id: string): Promise<'ok' | 'missing'> {
+  if (!canSync()) return 'missing';
+  try {
+    await invoke('sync_revoke', { id });
+    return 'ok';
+  } catch {
+    return 'missing';
+  }
+}
+
+/** Background sync is off until this device turns it on. */
+export async function syncBackground(): Promise<boolean> {
+  if (!canSync()) return false;
+  try {
+    return (await invoke<boolean>('sync_background')) === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncSetBackground(on: boolean): Promise<'ok' | 'missing'> {
+  if (!canSync()) return 'missing';
+  try {
+    await invoke('sync_set_background', { on });
+    return 'ok';
+  } catch {
+    return 'missing';
+  }
+}
+
+/** Remember a hotspot or USB address. A public address is refused. */
+export async function syncRememberDirect(host: string): Promise<'ok' | 'missing'> {
+  if (!canSync()) return 'missing';
+  try {
+    await invoke('sync_remember_direct', { host });
+    return 'ok';
+  } catch {
+    return 'missing';
+  }
+}
+
+/** Pair at an address the person typed, with the 6-digit code. */
+export async function syncPairAt(host: string, code: string): Promise<SyncPeer> {
+  try {
+    return await invoke<SyncPeer>('sync_pair_at', { host, code, name: deviceName() });
+  } catch (e) {
+    throw msg(e, "Couldn't pair at that address.");
+  }
+}
+
+export async function syncAway(): Promise<{ on: boolean; path: string }> {
+  if (!canSync()) return { on: false, path: '' };
+  try {
+    const r = await invoke<{ on?: boolean; path?: string }>('sync_away');
+    return { on: r?.on === true, path: String(r?.path ?? '').slice(0, 300) };
+  } catch {
+    return { on: false, path: '' };
+  }
+}
+
+export async function syncAwaySet(path: string | null): Promise<'ok' | 'missing'> {
+  if (!canSync()) return 'missing';
+  try {
+    await invoke('sync_set_away', { path });
+    return 'ok';
+  } catch {
+    return 'missing';
+  }
+}
+
+export async function syncAwayCollect(): Promise<{ id: string; data: string }[]> {
+  if (!canSync()) return [];
+  try {
+    const list = await invoke<{ id: string; data: string }[]>('sync_away_collect');
+    if (!Array.isArray(list)) return [];
+    return list.map((p) => ({ id: String(p.id).slice(0, 40), data: String(p.data ?? '') })).filter((p) => p.data.length > 0 && p.data.length < 8_000_000);
+  } catch {
+    return [];
+  }
+}
+
+export async function syncAwayPublish(data: string): Promise<void> {
+  if (!canSync()) return;
+  await invoke('sync_away_publish', { data });
+}
+
+/** True once, if a background helper left a wake file. The file is deleted. */
+export async function syncConsumeWake(): Promise<boolean> {
+  if (!canSync()) return false;
+  try {
+    return (await invoke<boolean>('sync_consume_wake')) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Android: a background tick is waiting. False everywhere else. */
+export function backgroundDue(): boolean {
+  const b = (globalThis as unknown as { FuwaBackground?: { due?: () => boolean } }).FuwaBackground;
+  try {
+    return b?.due?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearBackgroundDue(): void {
+  const b = (globalThis as unknown as { FuwaBackground?: { clearDue?: () => void } }).FuwaBackground;
+  try {
+    b?.clearDue?.();
+  } catch {
+    /* already clear */
+  }
+}
+
+/** PC: copy a checked installer from a paired phone. Does not open it. */
+export async function syncGetPcUpdate(id: string, progress: (got: number, total: number) => void): Promise<string> {
+  const { listen } = await import('@tauri-apps/api/event');
+  const stop = await listen<{ got: number; total: number }>('fuwa-sync-pc-update', (e) => progress(Number(e.payload.got) || 0, Number(e.payload.total) || 0));
+  try {
+    return await invoke<string>('sync_get_pc_update', { id });
+  } catch (e) {
+    throw msg(e, "This app doesn't have the update-from-phone command yet.");
+  } finally {
+    stop();
+  }
+}
+
+export async function fetchOfficialRelease(version: string): Promise<string> {
+  try {
+    return await invoke<string>('update_fetch_release', { version });
+  } catch (e) {
+    throw msg(e, "Couldn't download the official release.");
+  }
+}
+
+export async function cacheOfficialRelease(): Promise<void> {
+  try {
+    await invoke('update_cache_release');
+  } catch (e) {
+    throw msg(e, "Couldn't save the installer.");
+  }
+}
+
+export async function launchInstaller(path: string): Promise<void> {
+  try {
+    await invoke('update_launch', { path });
+  } catch (e) {
+    throw msg(e, "The installer didn't open.");
+  }
 }
 
 /**

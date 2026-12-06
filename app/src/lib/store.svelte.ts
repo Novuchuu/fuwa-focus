@@ -16,6 +16,10 @@ import { AMBIENTS } from './sounds';
 import { LOOKS, FACES, POSES, companionOf } from './looks';
 import { ALL_MOMENTS, MAX_LINES } from './lines';
 import { PHRASES } from './audio';
+import { isGone } from '@fuwa/core/merge';
+import { retainUnknown } from '@fuwa/core/delta';
+import { syncedPart, type SyncData } from './sync';
+import { adoptBuried, baselineFrom, joinBag, sawDocument, stampLive, stripFpDeep, takeApart } from './stamps';
 
 const KEY = 'fuwa-focus-v1';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -97,6 +101,18 @@ function uniqueIds<T extends { id: string }>(items: T[], prefix: string): T[] {
   return items;
 }
 
+const BOOK = new Set(['_fp', '_delta', '_base']);
+
+/** Keep keys this version does not know, including `_fuwa`. Sync bookkeeping is not kept. */
+function withUnknown<T extends object>(out: T, raw: Record<string, unknown>, known: readonly string[]): T {
+  const skip = new Set<string>(known);
+  for (const [k, v] of Object.entries(raw)) {
+    if (skip.has(k) || BOOK.has(k) || v === undefined) continue;
+    (out as Record<string, unknown>)[k] = v && typeof v === 'object' ? structuredClone(v) : v;
+  }
+  return out;
+}
+
 function days(v: unknown, max = 999): Record<string, number> {
   const out: Record<string, number> = {};
   if (isObj(v)) for (const [k, n] of Object.entries(v)) if (DATE.test(k)) { const c = int(n, 0, max, 0); if (c) out[k] = c; }
@@ -171,7 +187,7 @@ function myCompanions(v: unknown): MyCompanion[] {
     const rawSecs = isObj(c.clipSecs) ? c.clipSecs : {};
     const clipSecs: MyCompanion['clipSecs'] = {};
     for (const p of VOICES) if (typeof rawSecs[p] === 'number') clipSecs[p] = num(rawSecs[p], 0, 36_000, 0);
-    return [{
+    return [withUnknown({
       id,
       name: cleanName(c.name, NAME.short, 'My companion'),
       desc: cleanName(c.desc, NAME.desc),
@@ -189,7 +205,7 @@ function myCompanions(v: unknown): MyCompanion[] {
       order: c.order === 'random' ? 'random' : 'turns',
       shared: c.shared === true,
       outfits: myOutfits(c.outfits, seen)
-    }];
+    }, c, ['id', 'name', 'desc', 'sound', 'lines', 'pics', 'voice', 'clipSecs', 'moments', 'order', 'shared', 'outfits'])];
   });
 }
 
@@ -203,7 +219,11 @@ function myThemes(v: unknown): MyTheme[] {
     if (!MINE_ID.test(id) || seen.has(id)) return [];
     if (!isHex(x.bg) || !isHex(x.card) || !isHex(x.accent) || !isHex(x.mark)) return [];
     seen.add(id);
-    const t = { id, name: cleanName(x.name, NAME.short, 'My theme'), bg: x.bg.toLowerCase(), card: x.card.toLowerCase(), accent: x.accent.toLowerCase(), mark: x.mark.toLowerCase(), dark: false };
+    const t = withUnknown(
+      { id, name: cleanName(x.name, NAME.short, 'My theme'), bg: x.bg.toLowerCase(), card: x.card.toLowerCase(), accent: x.accent.toLowerCase(), mark: x.mark.toLowerCase(), dark: false },
+      x,
+      ['id', 'name', 'bg', 'card', 'accent', 'mark', 'dark']
+    );
     /* Light or dark is worked out from the colours, never trusted from the file. */
     t.dark = isDark(t.card);
     return [t];
@@ -216,7 +236,7 @@ function mySounds(v: unknown): MySound[] {
     const id = str(x.id, 30);
     if (!MINE_ID.test(id) || seen.has(id)) return [];
     seen.add(id);
-    return [{ id, name: cleanName(x.name, NAME.sound, 'My sound') }];
+    return [withUnknown({ id, name: cleanName(x.name, NAME.sound, 'My sound') }, x, ['id', 'name'])];
   });
 }
 
@@ -226,16 +246,25 @@ const ms = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) 
 /** A habit's chapters: named, dated, unique ids, in date order (merged chapters keep their place by date too). */
 function chapters(v: unknown): Chapter[] {
   const seen = new Set<string>();
-  return list(v, 100)
+  const rows = list(v, 100)
     .filter(isObj)
     .flatMap((c) => {
       const id = str(c.id, 40);
+      if (!id || seen.has(id)) return [];
+      /* A deleted chapter stays as a tombstone so a later sync cannot bring it back. */
+      if (isGone(c as never)) {
+        seen.add(id);
+        return [withUnknown({ id } as Chapter, c, ['id'])];
+      }
       const from = str(c.from, 10);
-      if (!id || seen.has(id) || !DATE.test(from)) return [];
+      if (!DATE.test(from)) return [];
       seen.add(id);
-      return [{ id, name: cleanName(c.name, NAME.chapter, 'Chapter'), from, merged: bool(c.merged, false) }];
-    })
-    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+      return [withUnknown({ id, name: cleanName(c.name, NAME.chapter, 'Chapter'), from, merged: bool(c.merged, false) }, c, ['id', 'name', 'from', 'merged'])];
+    });
+  const live = rows.filter((c) => !isGone(c as never));
+  const dead = rows.filter((c) => isGone(c as never));
+  live.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  return [...live, ...dead];
 }
 
 /** One habit from saved data, every field checked. Habits saved before colours existed take the palette in order. */
@@ -260,19 +289,23 @@ function cleanApart(v: unknown): Record<string, number> {
 }
 
 function cleanHabit(h: Record<string, unknown>, i: number): Habit {
-  return {
-    id: str(h.id, 40),
-    color: isColor(h.color) ? str(h.color, 20) : HABIT_COLORS[i % HABIT_COLORS.length].id,
-    name: cleanName(h.name, NAME.habit, 'Habit'),
-    goal: int(h.goal, 1, 7, 7),
-    mins: int(h.mins, 0, 600, 0),
-    days: days(h.days),
-    min: days(h.min, 1440),
-    look: str(h.look, 40),
-    arch: ms(h.arch),
-    hide: ms(h.hide),
-    ch: chapters(h.ch)
-  };
+  return withUnknown(
+    {
+      id: str(h.id, 40),
+      color: isColor(h.color) ? str(h.color, 20) : HABIT_COLORS[i % HABIT_COLORS.length].id,
+      name: cleanName(h.name, NAME.habit, 'Habit'),
+      goal: int(h.goal, 1, 7, 7),
+      mins: int(h.mins, 0, 600, 0),
+      days: days(h.days),
+      min: days(h.min, 1440),
+      look: str(h.look, 40),
+      arch: ms(h.arch),
+      hide: ms(h.hide),
+      ch: chapters(h.ch)
+    },
+    h,
+    ['id', 'color', 'name', 'goal', 'mins', 'days', 'min', 'look', 'arch', 'hide', 'ch']
+  );
 }
 
 /**
@@ -295,21 +328,25 @@ function cleanNote(n: Record<string, unknown>, i: number, habits: Habit[], seenN
     t = was.t;
     qa = { ...was.qa, ...qa };
   }
-  return {
-    id,
-    at,
-    d: dd,
-    h: old ? (byName?.id ?? '') : str(n.h, 40),
-    hn: cleanName(old ? (n.h === 'Misc' ? '' : n.h) : n.hn, NAME.habit),
-    t,
-    qa,
-    media: cleanNoteMedia(n.media),
-    s: ms(n.s),
-    m: int(n.m, 0, 1440, 0),
-    adds: list(n.adds, 20).filter(isObj).map((x) => ({ t: str(x.t, NOTE_MAX).trim(), at: ms(x.at) })).filter((x) => x.t && x.at),
-    from: cleanName(n.from, NAME.habit),
-    c: str(n.c, 40)
-  };
+  return withUnknown(
+    {
+      id,
+      at,
+      d: dd,
+      h: old ? (byName?.id ?? '') : str(n.h, 40),
+      hn: cleanName(old ? (n.h === 'Misc' ? '' : n.h) : n.hn, NAME.habit),
+      t,
+      qa,
+      media: cleanNoteMedia(n.media),
+      s: ms(n.s),
+      m: int(n.m, 0, 1440, 0),
+      adds: list(n.adds, 20).filter(isObj).map((x) => ({ t: str(x.t, NOTE_MAX).trim(), at: ms(x.at) })).filter((x) => x.t && x.at),
+      from: cleanName(n.from, NAME.habit),
+      c: str(n.c, 40)
+    },
+    n,
+    ['id', 'at', 'd', 'h', 'hn', 't', 'qa', 'media', 's', 'm', 'adds', 'from', 'c', 'q', 'done', 'a', 'ad', 'snooze']
+  );
 }
 
 /** A note's answers, by question key. */
@@ -397,37 +434,45 @@ function cleanTasks(v: unknown, habitIds: Set<string>, moved: Record<string, { t
       seen.add(id);
       let h = str(x.h, 40);
       for (let n = 0; n < 20 && h && moved[h] && !habitIds.has(h); n++) h = moved[h].to;
-      return [{ id, name, h: habitIds.has(h) ? h : '', at: int(x.at, 0, 8_000_000_000_000, 0), done: int(x.done, 0, 8_000_000_000_000, 0) }];
+      return [withUnknown({ id, name, h: habitIds.has(h) ? h : '', at: int(x.at, 0, 8_000_000_000_000, 0), done: int(x.done, 0, 8_000_000_000_000, 0) }, x, ['id', 'name', 'h', 'at', 'done'])];
     });
 }
 
-export function sanitize(raw: unknown): AppState {
+export function sanitize(input: unknown): AppState {
   const d = defaults();
-  if (!isObj(raw)) return d;
+  if (!isObj(input)) return d;
+  const raw: Record<string, unknown> = { ...input };
+  delete raw._fp;
+  delete raw._delta;
+  delete raw._base;
   const remind = isObj(raw.remind) ? raw.remind : {};
   const run = isObj(raw.run) ? raw.run : {};
   const sound = isObj(raw.sound) ? raw.sound : {};
   const mineRaw = isObj(raw.mine) ? raw.mine : {};
-  const mine: AppState['mine'] = { companions: myCompanions(mineRaw.companions), sounds: mySounds(mineRaw.sounds), themes: myThemes(mineRaw.themes) };
+  const mine: AppState['mine'] = {
+    companions: myCompanions(mineRaw.companions).filter((c) => !isGone(c as never)),
+    sounds: mySounds(mineRaw.sounds).filter((c) => !isGone(c as never)),
+    themes: myThemes(mineRaw.themes).filter((c) => !isGone(c as never))
+  };
   const ambient = str(sound.ambient, 40);
   const runMode: Mode = run.mode === 'short' || run.mode === 'long' ? run.mode : 'focus';
   /* A saved end time is only believable within a day either side of now. */
   const endAt = typeof run.endAt === 'number' && Math.abs(run.endAt - Date.now()) < 86_400_000 ? run.endAt : null;
   const dur = isObj(raw.dur) ? raw.dur : {};
-  const habits: Habit[] = uniqueIds(list(raw.habits, 200).filter(isObj).map(cleanHabit), 'h');
-  const timers: SavedTimer[] = uniqueIds(list(raw.timers, 50).filter(isObj).map((t) => ({
+  const habits: Habit[] = uniqueIds(list(raw.habits, 200).filter(isObj).map(cleanHabit), 'h').filter((h) => !isGone(h as never));
+  const timers: SavedTimer[] = uniqueIds(list(raw.timers, 50).filter(isObj).map((t) => withUnknown({
     id: str(t.id, 40),
     name: cleanName(t.name, NAME.timer, 'Timer'),
     f: int(t.f, 1, 180, 25),
     s: int(t.s, 1, 60, 5),
     l: int(t.l, 1, 90, 15)
-  })), 't');
+  }, t, ['id', 'name', 'f', 's', 'l'])), 't').filter((t) => !isGone(t as never));
   /* Notes: anything not a note is dropped, and every field is checked (cleanNote). */
   const seenNotes = new Set<string>();
   const notes: Note[] = (Array.isArray(raw.notes) ? raw.notes.slice(-KEEP_NOTES) : [])
     .filter(isObj)
     .map((n, i) => cleanNote(n, i, habits, seenNotes))
-    .filter((n) => n.t && n.d && n.at)
+    .filter((n) => !isGone(n as never) && n.t && n.d && n.at)
     .sort((a, b) => a.at - b.at);
   const log: AppState['log'] = {};
   if (isObj(raw.log)) for (const [k, v] of Object.entries(raw.log)) if (DATE.test(k) && isObj(v)) log[k] = { min: int(v.min, 0, 1440, 0), n: int(v.n, 0, 999, 0) };
@@ -447,9 +492,9 @@ export function sanitize(raw: unknown): AppState {
         while (seenSessions.has(id)) id += 'x';
         seenSessions.add(id);
         const t = str(x.t, 40);
-        return { id, h: str(x.h, 40), at, m: int(x.m, 0, 1440, 0), added: bool(x.added, false), ...(t ? { t } : {}) };
+        return withUnknown({ id, h: str(x.h, 40), at, m: int(x.m, 0, 1440, 0), added: bool(x.added, false), ...(t ? { t } : {}) }, x, ['id', 'h', 'at', 'm', 'added', 't']);
       })
-      .filter((x) => (x.h === '' || habitIds.has(x.h)) && x.at > 0 && x.at < Date.now() + 86_400_000 && x.m > 0)
+      .filter((x) => !isGone(x as never) && (x.h === '' || habitIds.has(x.h)) && x.at > 0 && x.at < Date.now() + 86_400_000 && x.m > 0)
       .sort((a, b) => a.at - b.at)
   );
   const skin = str(raw.skin, 40, d.skin);
@@ -464,7 +509,7 @@ export function sanitize(raw: unknown): AppState {
   /* The picked habit may have been merged into another one (on another device): follow it there. */
   for (let n = 0; n < 20 && link && moved[link] && !habits.some((h) => h.id === link); n++) link = moved[link].to;
   const timerId = str(raw.timerId, 40);
-  const tasks = cleanTasks(raw.tasks, habitIds, moved);
+  const tasks = cleanTasks(raw.tasks, habitIds, moved).filter((t) => !isGone(t as never));
   const taskNow = str(raw.task, 40);
   const durOf = (m: Mode, max: number) => int(dur[m], 1, max, d.dur[m]);
   return {
@@ -520,12 +565,41 @@ export function sanitize(raw: unknown): AppState {
 }
 
 /** The copy in the web view's storage: the plain-browser version's only copy, and the app's copy before it saved to a file. */
+/** Read a saved document: migrate stamps, keep tombstones aside, and drop `_fp`. */
+export function loadDocument(raw: unknown): AppState {
+  const { body, tombs } = takeApart(raw);
+  adoptBuried(tombs);
+  const state = sanitize(body);
+  baselineFrom(state);
+  return state;
+}
+
+/**
+ * Another device's document, cleaned like a backup, with tombstones and unknown fields put back.
+ * `_fp` is not kept. Does not replace this device's tombstones.
+ */
+export function readSynced(text: string): SyncData {
+  const raw = JSON.parse(text) as unknown;
+  const stripped = stripFpDeep(raw);
+  const { body, tombs } = takeApart(stripped);
+  const state = sanitize(body);
+  return retainUnknown(joinBag(syncedPart(state), tombs), stripped);
+}
+
 function load(): AppState {
   try {
-    return sanitize(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    const text = localStorage.getItem(KEY);
+    if (!text) {
+      const fresh = defaults();
+      baselineFrom(fresh);
+      return fresh;
+    }
+    return loadDocument(JSON.parse(text));
   } catch {
     /* unreadable or blocked storage: start fresh */
-    return defaults();
+    const fresh = defaults();
+    baselineFrom(fresh);
+    return fresh;
   }
 }
 
@@ -664,7 +738,7 @@ export async function openStorage(): Promise<void> {
       .catch(() => {
         storage.low = lowOnRoom(null, size);
       });
-    if (text !== null) Object.assign(S, sanitize(JSON.parse(text)));
+    if (text !== null) Object.assign(S, loadDocument(JSON.parse(text)));
     else if ((await saveStateFile(JSON.stringify(S))).ok) {
       try {
         localStorage.removeItem(KEY);
@@ -688,8 +762,11 @@ function write(): void {
     wroteEarly = true;
     return;
   }
-  /* Stringifying the state directly avoids making a full copy of it first. */
-  const text = JSON.stringify(S);
+  /* Stamp what changed, put tombstones back, and never write the sync fingerprint. */
+  stampLive(S);
+  const snap = $state.snapshot(S) as AppState;
+  sawDocument(joinBag(snap));
+  const text = JSON.stringify(stripFpDeep(joinBag(snap)));
   if (toFile) {
     queue = queue.then(async () => {
       const r = await saveStateFile(text);
@@ -723,7 +800,7 @@ export function onChange(f: () => void): () => void {
 function tidyNames(): void {
   for (const h of S.habits) {
     tidy(h, 'name', NAME.habit, 'Habit');
-    for (const c of h.ch) tidy(c, 'name', NAME.chapter, 'Chapter');
+    for (const c of h.ch) if (c.name) tidy(c, 'name', NAME.chapter, 'Chapter');
   }
   for (const t of S.timers) tidy(t, 'name', NAME.timer, 'Timer');
   for (const c of S.mine.companions) {

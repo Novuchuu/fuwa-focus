@@ -197,6 +197,12 @@
           <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
           <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_rnote_info" />
         </receiver>
+        <!-- Background sync. Off until Settings turns it on. Inexact, Wi-Fi only, no notification. -->
+        <receiver android:name="app.fuwa.core.BackgroundSync$Tick" android:exported="false">
+            <intent-filter>
+                <action android:name="app.fuwa.core.BACKGROUND_SYNC" />
+            </intent-filter>
+        </receiver>
         <!-- Redraws the widgets for a new day: the midnight alarm, a clock or time-zone change, a restart, an update. -->
         <receiver android:name=".DayChange" android:exported="false">
           <intent-filter>

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { onDesktopApp, syncForget, syncOffer, syncOfferCancel, syncPair, openCamera, type PairOffer } from './native';
-  import { sync, refreshPeers, syncWith, autoSync, setAutoSync, versionState, updateFromPc } from './syncRun.svelte';
+  import { onDesktopApp, syncForget, syncRevoke, syncOffer, syncOfferCancel, syncPair, syncPairAt, syncRememberDirect, syncAway, syncAwaySet, openCamera, type PairOffer } from './native';
+  import { sync, refreshPeers, syncWith, autoSync, setAutoSync, versionState, updateFromPc, updateFromPhone, downloadRelease, saveInstallerForPc, undoSync, loadBackground, setBackground } from './syncRun.svelte';
+  import { newerVersion, phoneUpdate } from '@fuwa/core/versions';
   import { S } from './store.svelte';
   import { face } from './mine.svelte';
 
@@ -17,9 +18,16 @@
   let nowMs = $state(Date.now());
   onMount(() => {
     refreshPeers();
+    loadBackground();
+    syncAway().then((a) => {
+      awayOn = a.on;
+      if (a.path) awayPath = a.path;
+    });
     const t = setInterval(() => (nowMs = Date.now()), 1000);
     return () => clearInterval(t);
   });
+  const phoneUp = $derived(pc ? phoneUpdate(sync.peers, sync.me) : null);
+  const olderPhone = $derived(pc ? sync.peers.find((p) => p.kind !== 'pc' && p.version && newerVersion(sync.me.version, p.version)) : undefined);
 
   const mb = (n: number) => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0);
   /* Phone: a PC with a newer version, newest first: it may offer the update. */
@@ -63,6 +71,12 @@
     await syncForget(id).catch(() => {});
     await refreshPeers();
   }
+  async function lost(id: string) {
+    forgetting = '';
+    const result = await syncRevoke(id);
+    msg = result === 'ok' ? 'Removed. Your other devices drop it at their next sync.' : 'This app has not added removing a lost device yet.';
+    await refreshPeers();
+  }
 
   /* PC: the QR code, counting down. A new one replaces it once it runs out. */
   let offer = $state<PairOffer | null>(null);
@@ -100,6 +114,46 @@
   /* Phone: the 6 digits typed in. */
   let code = $state('');
   let pairing = $state(false);
+  let direct = $state('');
+  let awayPath = $state('');
+  let awayOn = $state(false);
+  let awayNote = $state('');
+  async function useDirect() {
+    msg = '';
+    const host = direct.trim();
+    if (!host) return;
+    if (code.length === 6) {
+      pairing = true;
+      try {
+        const p = await syncPairAt(host, code);
+        code = '';
+        await refreshPeers();
+        await now(p.id);
+      } catch (e) {
+        msg = (e as Error).message;
+      } finally {
+        pairing = false;
+      }
+      return;
+    }
+    const result = await syncRememberDirect(host);
+    msg = result === 'ok' ? 'Saved. The next sync will try this address.' : 'This app has not added hotspot or USB addresses yet.';
+  }
+  async function setAway(on: boolean) {
+    if (on && !awayPath.trim()) {
+      awayOn = false;
+      awayNote = 'Type a folder on this device first. Nothing is sent anywhere.';
+      return;
+    }
+    const result = await syncAwaySet(on ? awayPath.trim() : null);
+    if (result === 'missing') {
+      awayOn = false;
+      awayNote = 'This app has not added away-from-home sync yet.';
+      return;
+    }
+    awayOn = on;
+    awayNote = on ? 'An encrypted file in that folder. Only devices you already paired can read it.' : '';
+  }
   async function pairCode() {
     msg = '';
     pairing = true;
@@ -163,8 +217,35 @@
       {/if}
     </div>
   {/each}
+  {#if phoneUp}
+    {@const u = sync.update?.id === phoneUp.id || sync.update?.id === 'release' ? sync.update : null}
+    <div class="set ahead">
+      <p>
+        <b>{phoneUp.setup ? 'Update available from your phone' : `${phoneUp.name} has a newer version ${phoneUp.version}`}</b>
+        <small class="sub">{phoneUp.setup ? `It comes from ${phoneUp.name} over Wi-Fi. Nothing is downloaded from the internet.` : 'Download the official release from GitHub, check its signature, then open the installer.'}</small>
+      </p>
+      {#if phoneUp.setup}
+        <button class="btn primary" type="button" disabled={!!sync.busy} onclick={() => updateFromPhone(phoneUp.id)}>Update</button>
+      {:else}
+        <button class="btn primary" type="button" disabled={!!sync.busy} onclick={() => downloadRelease(phoneUp.version)}>Download release</button>
+      {/if}
+      {#if u?.step === 'error' && u.msg}<p class="sub msg" aria-live="polite">{u.msg}</p>{/if}
+    </div>
+  {/if}
+  {#if olderPhone}
+    {@const u = sync.update?.id === 'cache' ? sync.update : null}
+    <div class="set ahead">
+      <p>
+        <b>{olderPhone.name} has an older version</b>
+        <small class="sub">Download this version's Android app from GitHub Releases, so {olderPhone.name} can update over Wi-Fi. The file is checked before it is kept.</small>
+      </p>
+      <button class="btn primary" type="button" disabled={u?.step === 'copying'} onclick={() => saveInstallerForPc()}>{u?.step === 'copying' ? 'Downloading…' : 'Download the phone app'}</button>
+      {#if u?.msg}<p class="sub msg" aria-live="polite">{u.msg}</p>{/if}
+    </div>
+  {/if}
   <div class="set">
     <h3>Paired devices</h3>
+    <p class="sub quiet">Paired devices sync quietly whenever they can see each other. No notification is shown.</p>
     {#if sync.peers.length}
       <div class="peers">
         {#each sync.peers as p (p.id)}
@@ -174,6 +255,7 @@
             {#if !pc}<button class="btn sm" type="button" disabled={!!sync.busy || versionState(p) === 'update-me' || versionState(p) === 'update-them'} onclick={() => now(p.id)}>Sync now</button>{/if}
             {#if forgetting === p.id}
               <button class="lnk" type="button" onclick={() => forget(p.id)}>Unpair</button>
+              <button class="lnk" type="button" onclick={() => lost(p.id)}>Lost</button>
               <button class="lnk" type="button" onclick={() => (forgetting = '')}>Keep</button>
             {:else}
               <button class="close" type="button" aria-label="Unpair {p.name}" onclick={() => (forgetting = p.id)}>×</button>
@@ -188,6 +270,14 @@
       <p class="sub small clockOff" role="status">⏰ The clocks here and on {p.name} are {clockGap(p.skew ?? 0)} apart, so sessions could land on the wrong day. Set both to the right time (automatic time is easiest).</p>
     {/each}
     {#if sync.peers.some((p) => versionState(p) === 'update-them')}<p class="sub small">Sync is paused until {pc ? 'the phone' : 'the other device'} updates. Open Fuwa Focus there to update it.</p>{/if}
+    {#if sync.undo}
+      <div class="undoCard">
+        <b>Undo the sync with {sync.undo.from}</b>
+        <p class="sub small">{sync.undo.text}. This is kept on this device for a few minutes, separate from the daily backups.</p>
+        <button class="btn primary" type="button" onclick={() => undoSync()}>Undo</button>
+      </div>
+    {/if}
+    {#if sync.check}<p class="sub small" role="status">The last sync with {sync.check.from} did not match. It was tried again. The note stays on this device.</p>{/if}
     {#if msg}<p class="sub msg" aria-live="polite">{msg}</p>{/if}
     {#if pc}
       <button class="btn" type="button" onclick={startPairing}>＋ Pair a phone</button>
@@ -216,12 +306,59 @@
   {/if}
 
   <div class="set">
+    <h3>On this device</h3>
+    {#if sync.history.length}
+      <div class="peers">
+        {#each [...sync.history].slice(-8).reverse() as n (`${n.at}-${n.kind}-${n.detail}`)}
+          <div class="peer">
+            <span class="what"><b>{n.kind === 'fail' ? 'Did not sync' : n.kind === 'ok' ? 'Synced' : 'Checked'}</b><small class="sub">{n.detail}</small></span>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="sub">No syncs yet. Notes stay on this device.</p>
+    {/if}
+  </div>
+
+  <div class="set">
+    <label class="c top" for="bgSync"><input type="checkbox" id="bgSync" checked={sync.background} onchange={(e) => setBackground(e.currentTarget.checked)} /> <span>Sync in the background<small class="sub">Off unless you turn it on. No notification, and only with devices you already paired.</small></span></label>
+    {#if sync.backgroundNote}<p class="sub small">{sync.backgroundNote}</p>{/if}
+  </div>
+
+  <div class="set">
+    <label class="c top" for="awaySync"><input type="checkbox" id="awaySync" checked={awayOn} onchange={(e) => setAway(e.currentTarget.checked)} /> <span>Sync away from home<small class="sub">Off unless you turn it on. Ciphertext only, in a folder you choose. Nothing is uploaded.</small></span></label>
+    <input class="addr" type="text" autocomplete="off" placeholder="Folder on this device" aria-label="Folder for the encrypted file" bind:value={awayPath} />
+    {#if awayNote}<p class="sub small">{awayNote}</p>{/if}
+  </div>
+
+  <div class="set">
+    <h3>Hotspot or USB</h3>
+    <p class="sub">Use the phone's hotspot, or a USB cable. Type the address, such as 192.168.43.1. A public address is refused. With a 6-digit code this pairs. Without one, the next sync tries the address.</p>
+    <form class="row" onsubmit={(e) => { e.preventDefault(); useDirect(); }}>
+      <input class="addr" type="text" inputmode="decimal" autocomplete="off" placeholder="192.168.43.1" aria-label="Address on the hotspot or USB cable" bind:value={direct} />
+      <button class="btn sm" type="submit" disabled={!direct.trim() || pairing}>Use this address</button>
+    </form>
+  </div>
+
+  <div class="set">
     <h3>What syncs</h3>
     <p class="sub">Habits, sessions, notes, companions, sounds and themes. Each device keeps its own dark mode, app icon, widgets and sound settings.</p>
   </div>
 {/if}
 
 <style>
+  .quiet { margin: 0 0 8px; }
+  .addr {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+  .undoCard {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
   .split {
     border: 0;
     border-top: 1px solid var(--rule);
@@ -278,7 +415,8 @@
   .peer {
     display: flex;
     align-items: center;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .peer .ic {
     font-size: 1.3rem;

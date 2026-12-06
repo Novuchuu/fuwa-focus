@@ -11,6 +11,14 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.10.0',
+    items: [
+      { icon: '🔄', title: 'Several devices, one result', text: 'A habit renamed on one device and recolored on another both stick. Minutes, ticks and petals still add up. A device on 0.9.0 needs this update before it can sync.' },
+      { icon: '🤫', title: 'Quiet sync', text: 'Paired devices sync when they can see each other. Background sync and the away-from-home folder stay off until you turn them on. No notification.' },
+      { icon: '🧪', title: 'A local helper for AI apps', text: 'On the computer, Settings can turn on a local MCP server. It listens only on this computer, and it stays off until you ask.' }
+    ]
+  },
+  {
     v: '0.9.0',
     items: [
       { icon: '↓', title: 'Updates on Windows', text: 'Settings can look for a signed update from this app\'s GitHub releases. It stays off until you turn it on, and it only checks when you ask.' },

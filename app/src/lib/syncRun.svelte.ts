@@ -10,11 +10,29 @@
  * Versions: each sync starts with both sides' app version and data format. Only the same format syncs;
  * otherwise the Sync page says which device should update, and a phone can get the update from a PC that has it.
  */
-import { S, sanitize, saveNow, onChange } from './store.svelte';
+import { S, readSynced, saveNow, onChange } from './store.svelte';
 import { syncedPart, withSynced, merge, same, sameNamed, combineHabits, whatCame, cameText, type SyncData } from './sync';
 import { applyMoves } from './habitMerge';
 import { wanted, loadMine } from './mine.svelte';
 import type { AppState } from './types';
+import { adoptBuried, baselineFrom, currentClock, deviceId, sawDocument, setClock, takeApart } from './stamps';
+import { alive } from '@fuwa/core/merge';
+import {
+  buildDelta,
+  canonicalJson,
+  sha256Text
+} from '@fuwa/core/delta';
+import {
+  claimedFingerprint,
+  explainFailure,
+  fingerprint,
+  isLargeChange,
+  readNotes,
+  rememberSync,
+  undoDocument,
+  withFingerprint,
+  type SyncNote
+} from '@fuwa/core/syncCheck';
 import {
   canSync,
   onDesktopApp,
@@ -29,8 +47,20 @@ import {
   onSyncEvent,
   syncMe,
   syncGetUpdate,
+  syncGetPcUpdate,
+  fetchOfficialRelease,
+  cacheOfficialRelease,
+  launchInstaller,
   installUpdate,
   pcTrayStatus,
+  syncBackground,
+  syncSetBackground,
+  syncAway,
+  syncAwayCollect,
+  syncAwayPublish,
+  syncConsumeWake,
+  backgroundDue,
+  clearBackgroundDue,
   type SyncPeer
 } from './native';
 
@@ -52,8 +82,17 @@ export const sync = $state({
   me: { version: '', format: 1 },
   /** What the last sync brought to this device, and from which device (for the line that drops down from the top). */
   came: null as null | { from: string; text: string; at: number },
-  /** Phone: "Update from the PC" under way or just done. */
-  update: null as null | { id: string; got: number; total: number; step: 'copying' | 'allow' | 'error'; msg: string }
+  /** Phone: "Update from the PC" under way or just done. PC: an installer from the phone or from GitHub. */
+  update: null as null | { id: string; got: number; total: number; step: 'copying' | 'allow' | 'error'; msg: string },
+  /** A large incoming sync can be undone for a few minutes. The snapshot stays on this device. */
+  undo: null as null | { from: string; text: string; at: number },
+  /** The last time this device and a paired one did not end on the same data. */
+  check: null as null | { from: string; at: number },
+  /** Recent syncs, kept on this device. Not part of the synced document. */
+  history: [] as SyncNote[],
+  /** Background sync. Off until this device turns it on. */
+  background: false,
+  backgroundNote: ''
 });
 
 /** "0.10.2" > "0.9.0". Compares the dotted numbers; anything else counts as 0. */
@@ -171,18 +210,36 @@ export async function updateFromPc(id: string): Promise<void> {
 }
 
 const snapshot = (): AppState => $state.snapshot(S) as AppState;
-/** Data from the other device, cleaned like a backup before anything uses it. */
-const clean = (text: string): SyncData => syncedPart(sanitize({ ...JSON.parse(text), onboarded: true }));
+/** Data from the other device, cleaned like a backup. Tombstones and unknown fields stay. `_fp` does not. */
+const clean = (text: string): SyncData => readSynced(text);
+
+const APP = 'Fuwa Focus';
+const UNDO_KEY = 'fuwa-focus-undo';
+const UNDO_MS = 10 * 60 * 1000;
+
+function peerName(id: string): string {
+  return sync.peers.find((p) => p.id === id)?.name || 'your other device';
+}
+
+function logNote(id: string, kind: SyncNote['kind'], detail: string): void {
+  rememberSync(APP, { at: Date.now(), peer: peerName(id), kind, detail });
+  sync.history = readNotes(APP);
+}
 
 /** Put the combined data in place, keeping this device's own settings and the running timer. */
 function apply(d: SyncData): void {
   const now = snapshot();
-  const linked = now.habits.find((h) => h.id === now.link)?.name;
-  Object.assign(S, sanitize(withSynced(now, d)), { run: now.run, onboarded: true });
+  const linked = alive(now.habits).find((h) => h.id === now.link)?.name;
+  const prepared = readSynced(JSON.stringify(d));
+  const { body, tombs } = takeApart(prepared);
+  adoptBuried(tombs);
+  Object.assign(S, withSynced(now, body as SyncData), { run: now.run, onboarded: true });
   /* The picked habit is this device's own: if it was merged away on the other device, follow it. */
   applyMoves(S);
   /* A habit combined with the other device's may have taken that device's id: keep the timer on it. */
-  if (linked && !S.habits.some((h) => h.id === S.link)) S.link = S.habits.find((h) => h.name === linked)?.id ?? '';
+  if (linked && !alive(S.habits).some((h) => h.id === S.link)) S.link = alive(S.habits).find((h) => h.name === linked)?.id ?? '';
+  baselineFrom(snapshot());
+  sawDocument(prepared);
 }
 
 /** Note what a sync brought here, if anything. */
@@ -199,6 +256,186 @@ function says(d: SyncData, id: string): string {
   const n = d.notes.filter((x) => x.h === id).length;
   const part = (k: number, one: string) => (k === 1 ? '1 ' + one : k + ' ' + one + 's');
   return [part(s, 'session'), n ? part(n, 'note') : ''].filter(Boolean).join(' · ');
+}
+
+const retried = new Set<string>();
+
+function reachError(message: string): boolean {
+  const m = message.toLowerCase();
+  return m.includes('reach') || m.includes('wi-fi') || m.includes('wifi') || m.includes('hotspot') || m.includes('cable') || m.includes('local network');
+}
+
+/** When the devices cannot see each other, merge what they left in the encrypted folder. Off unless that folder is on. */
+async function tryAway(id: string): Promise<boolean> {
+  const state = await syncAway().catch(() => ({ on: false, path: '' }));
+  if (!state.on) return false;
+  const parts = await syncAwayCollect().catch(() => [] as { id: string; data: string }[]);
+  if (!parts.length) return false;
+  const before = syncedPart(snapshot());
+  let merged = before;
+  let used = 0;
+  for (const part of parts) {
+    try {
+      merged = merge(null, merged, clean(part.data));
+      used += 1;
+    } catch {
+      /* a file that isn't this app's document */
+    }
+  }
+  if (!used) return false;
+  maybeSnapshot(id, before, merged);
+  apply(merged);
+  noteCame(id, before, merged);
+  if (!(await saveNow())) throw new Error("Synced, but this device couldn't save. Free up some space.");
+  await syncAwayPublish(JSON.stringify(merged)).catch(() => {});
+  logNote(id, 'ok', `Synced with ${peerName(id)} from the folder.`);
+  return true;
+}
+
+function maybeSnapshot(id: string, before: SyncData, after: SyncData): void {
+  if (same(before, after) || !isLargeChange(before, after)) return;
+  const from = peerName(id);
+  const text = cameText(whatCame(before, after)) || 'A large update';
+  const at = Date.now();
+  try {
+    localStorage.setItem(UNDO_KEY, JSON.stringify({ from, text, at, until: at + UNDO_MS, data: before }));
+  } catch {
+    /* undo lasts for this run only */
+  }
+  sync.undo = { from, text, at };
+}
+
+function noteMismatch(id: string): boolean {
+  const from = peerName(id);
+  const again = !retried.has(id);
+  retried.add(id);
+  logNote(id, again ? 'repair' : 'mismatch', again ? `Data from ${from} did not match. Syncing again.` : `Data from ${from} still did not match after a second sync.`);
+  sync.check = { from, at: Date.now() };
+  return again;
+}
+
+function noteMatch(id: string): void {
+  retried.delete(id);
+  if (sync.check && sync.check.from === peerName(id)) sync.check = null;
+}
+
+/** Put back the document from before the last large sync. The snapshot never leaves this device. */
+export async function undoSync(): Promise<void> {
+  let saved: { data: SyncData; until: number } | null = null;
+  try {
+    const raw = localStorage.getItem(UNDO_KEY);
+    saved = raw ? (JSON.parse(raw) as { data: SyncData; until: number }) : null;
+  } catch {
+    saved = null;
+  }
+  if (!saved || saved.until < Date.now()) {
+    sync.undo = null;
+    try {
+      localStorage.removeItem(UNDO_KEY);
+    } catch {
+      /* already gone */
+    }
+    return;
+  }
+  const restored = undoDocument(syncedPart(snapshot()), saved.data, currentClock(), deviceId());
+  setClock(restored.clock);
+  apply(restored.doc);
+  const from = sync.undo?.from || 'that device';
+  sync.undo = null;
+  try {
+    localStorage.removeItem(UNDO_KEY);
+  } catch {
+    /* the document is already back */
+  }
+  sync.came = { from, text: 'Undone', at: Date.now() };
+  await saveNow();
+}
+
+export async function loadBackground(): Promise<void> {
+  sync.background = await syncBackground();
+  sync.history = readNotes(APP);
+}
+
+export async function setBackground(on: boolean): Promise<void> {
+  const result = await syncSetBackground(on);
+  if (result === 'missing') {
+    sync.background = false;
+    sync.backgroundNote = 'This app has not added background sync yet.';
+    return;
+  }
+  sync.background = on;
+  sync.backgroundNote = on ? 'Only devices you already paired, and only while this one can reach them. No notification.' : '';
+  const bridge = (globalThis as unknown as { FuwaBackground?: { setEnabled?(on: boolean): void } }).FuwaBackground;
+  try {
+    bridge?.setEnabled?.(on);
+  } catch {
+    /* the command also asks Android */
+  }
+}
+
+/** A wake file or a background tick: sync, then clear the tick. No notification. */
+export async function catchUp(): Promise<void> {
+  if (!canSync() || sync.busy) return;
+  const wake = await syncConsumeWake().catch(() => false);
+  const due = backgroundDue();
+  if (!wake && !due) return;
+  await refreshPeers();
+  for (const p of sync.peers) {
+    if (versionState(p) === 'update-me' || versionState(p) === 'update-them') continue;
+    try {
+      await syncWith(p.id, { quiet: true });
+    } catch {
+      /* not home */
+    }
+  }
+  if (due) clearBackgroundDue();
+}
+
+if (typeof window !== 'undefined') {
+  (window as unknown as { __fuwaBackgroundSync?: () => void }).__fuwaBackgroundSync = () => {
+    void catchUp();
+  };
+}
+
+/** PC: copy a checked installer from a paired phone, then open it. */
+export async function updateFromPhone(id: string): Promise<void> {
+  if (sync.update?.step === 'copying') return;
+  sync.update = { id, got: 0, total: 0, step: 'copying', msg: '' };
+  try {
+    const path = await syncGetPcUpdate(id, (got, total) => {
+      if (sync.update) Object.assign(sync.update, { got, total });
+    });
+    await launchInstaller(path);
+    sync.update = null;
+  } catch (e) {
+    sync.update = { id, got: 0, total: 0, step: 'error', msg: (e as Error).message };
+  }
+}
+
+/** PC, and only after the person asks: download that version from GitHub Releases and open it. */
+export async function downloadRelease(version: string): Promise<void> {
+  if (sync.update?.step === 'copying') return;
+  sync.update = { id: 'release', got: 0, total: 0, step: 'copying', msg: 'Downloading the official release…' };
+  try {
+    const path = await fetchOfficialRelease(version);
+    await launchInstaller(path);
+    sync.update = null;
+  } catch (e) {
+    sync.update = { id: 'release', got: 0, total: 0, step: 'error', msg: (e as Error).message };
+  }
+}
+
+/** Phone: keep this version's Windows installer, so a paired PC can update over Wi-Fi later. */
+export async function saveInstallerForPc(): Promise<void> {
+  if (sync.update?.step === 'copying') return;
+  sync.update = { id: 'cache', got: 0, total: 0, step: 'copying', msg: 'Downloading the official release…' };
+  try {
+    await cacheOfficialRelease();
+    sync.update = null;
+    sync.msg = 'Saved. Your computer can update from this phone over Wi-Fi.';
+  } catch (e) {
+    sync.update = { id: 'cache', got: 0, total: 0, step: 'error', msg: (e as Error).message };
+  }
 }
 
 /* ---------- the phone ---------- */
@@ -218,18 +455,25 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
     try {
       got = await syncOpen(id);
     } catch (e) {
-      /* Different data formats: nothing was exchanged. The Sync page shows who should update. */
-      if ((e as Error).message.startsWith('VERSION ')) {
+      /* Different data formats, and the other device did not say it can keep unknown fields. */
+      const message = (e as Error).message;
+      if (message.startsWith('VERSION ')) {
+        logNote(id, 'fail', explainFailure(message));
         sync.msg = '';
         return 'skip';
+      }
+      if (reachError(message) && (await tryAway(id))) {
+        sync.msg = '';
+        return 'done';
       }
       throw e;
     }
     let merged: SyncData;
     const mine = syncedPart(snapshot());
+    let base: SyncData | null = null;
     let first: { mine: number; theirs: number; pairs: Record<string, string>; rows: { name: string; theirs: string }[] } | null = null;
     try {
-      const base = got.base ? clean(got.base) : null;
+      base = got.base ? clean(got.base) : null;
       let theirs = clean(got.data);
       if (!base) {
         const pairs = sameNamed(mine, theirs);
@@ -250,17 +494,31 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
       syncCancel();
       throw new Error("The PC's data couldn't be read.");
     }
-    const text = JSON.stringify(merged);
+    const stableMerged = clean(JSON.stringify(merged));
+    const wire = await withFingerprint(stableMerged);
+    /* A peer that understands deltas gets only the rows that changed. Anyone else still gets the whole document. */
+    let text = wire.text;
+    let finishText = wire.text;
+    if (got.delta && got.base && base) {
+      const delta = buildDelta(base, stableMerged, await sha256Text(got.base), wire.fp);
+      text = JSON.stringify(delta);
+      finishText = canonicalJson({ ...(stableMerged as object), _fp: wire.fp });
+    }
     await syncSend(text);
     /* The PC has it now. Anything changed here meanwhile (a session that just finished) goes on top of the result
        and travels at the next sync. */
     const now = syncedPart(snapshot());
-    apply(same(now, mine) ? merged : merge(mine, now, merged));
-    noteCame(id, mine, merged);
+    const applied = same(now, mine) ? stableMerged : merge(mine, now, stableMerged);
+    maybeSnapshot(id, mine, applied);
+    apply(applied);
+    if (same(now, mine) && (await fingerprint(applied)) !== wire.fp) noteMismatch(id);
+    else noteMatch(id);
+    noteCame(id, mine, applied);
     if (!(await saveNow())) throw new Error("Synced, but this device couldn't save. Free up some space.");
-    const files = await syncFinish(text, [...wanted()]);
+    const files = await syncFinish(finishText, [...wanted()]);
     if (files) await loadMine();
     sync.msg = '';
+    logNote(id, 'ok', `Synced with ${peerName(id)}.`);
     sync.waiting = sync.waiting.filter((x) => x !== id);
     if (first)
       sync.result = {
@@ -271,6 +529,10 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
         apart: first.rows.filter((r) => !first?.pairs[r.theirs]).map((r) => r.name)
       };
     return 'done';
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "The sync didn't finish.";
+    logNote(id, 'fail', explainFailure(message));
+    throw e instanceof Error ? e : new Error(message);
   } finally {
     sync.busy = '';
     await refreshPeers();
@@ -333,10 +595,13 @@ export function startAutoSync(): () => void {
 let hosting = '';
 /** What this device sent when asked for its data (to spot changes made while the other device merged). */
 let sent: SyncData | null = null;
+/** A peer to sync with again once this answer finishes, after a fingerprint mismatch. */
+let pendingRepair = '';
 export async function startSyncHost(): Promise<() => void> {
   if (!canSync()) return () => {};
   if (!onDesktopApp()) syncSetName(deviceName());
   await refreshPeers();
+  await loadBackground();
   const stops = await Promise.all([
     onSyncEvent<{ id: string; name: string }>('pair', (p) => {
       sync.ask = { id: String(p.id), name: String(p.name) };
@@ -349,30 +614,49 @@ export async function startSyncHost(): Promise<() => void> {
       }
       hosting = String(p.id);
       sync.busy = hosting;
-      const ok = await saveNow();
-      sent = ok ? syncedPart(snapshot()) : null;
-      syncReply('begin', ok ? JSON.stringify(sent) : '');
+      try {
+        const ok = await saveNow();
+        sent = ok ? syncedPart(snapshot()) : null;
+        syncReply('begin', ok ? JSON.stringify(sent) : '');
+      } catch {
+        hosting = '';
+        sync.busy = '';
+        syncReply('begin', '');
+      }
     }),
     onSyncEvent<{ id: string; data: string }>('merged', async (p) => {
       try {
+        const raw = JSON.parse(p.data) as unknown;
+        const claimed = claimedFingerprint(raw);
         const before = syncedPart(snapshot());
         const after = clean(p.data);
+        const retry = !!claimed && (await fingerprint(after)) !== claimed;
         /* Changes made here since this device sent its data are kept on top of the result. */
-        apply(sent && !same(before, sent) ? merge(sent, before, after) : after);
+        const applied = sent && !same(before, sent) ? merge(sent, before, after) : after;
+        maybeSnapshot(String(p.id), before, applied);
+        apply(applied);
         sent = null;
-        noteCame(String(p.id), before, after);
-        syncReply('merged', (await saveNow()) ? 'ok' : '');
+        if (retry && noteMismatch(String(p.id))) pendingRepair = String(p.id);
+        else if (!retry) noteMatch(String(p.id));
+        noteCame(String(p.id), before, applied);
+        const saved = await saveNow();
+        if (saved && !retry) logNote(String(p.id), 'ok', `Synced with ${peerName(String(p.id))}.`);
+        syncReply('merged', saved ? 'ok' : '');
       } catch {
+        logNote(String(p.id), 'fail', "The sync didn't finish.");
         syncReply('merged', '');
       }
     }),
     onSyncEvent<{ id: string; ok: boolean; files: number }>('done', async (p) => {
+      const again = pendingRepair === String(p.id) ? pendingRepair : '';
+      pendingRepair = '';
       if (hosting === String(p.id)) {
         hosting = '';
         sync.busy = '';
       }
       if (p.files) await loadMine();
       await refreshPeers();
+      if (again) void syncWith(again);
     })
   ]);
   return () => stops.forEach((f) => f());

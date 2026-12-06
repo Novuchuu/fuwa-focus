@@ -7,6 +7,7 @@
   import { NOTE_MAX, questionsOf, isAnswered, answer, reopen, type Q } from './notes';
   import { dayDate, timeOf, shortDate } from './fmt';
   import { keyOf } from './together';
+  import { alive } from '@fuwa/core/merge';
   import { colorHex } from './colors';
   import { isCard, backOf } from './notesExport';
   import { canSendToAnki, sendToAnki } from './native';
@@ -220,7 +221,7 @@
       <label class="sub small" for="mv-{n.id}">Move to</label>
       <select id="mv-{n.id}" onchange={(e) => { onmove(n, e.currentTarget.value); mode = ''; }}>
         <option value="" disabled selected>Pick a notebook</option>
-        {#each S.habits.filter((x) => !x.arch && x.id !== n.h) as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+        {#each alive(S.habits).filter((x) => !x.arch && x.id !== n.h) as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
         {#if n.h}<option value="">Loose notes</option>{/if}
       </select>
       <button type="button" class="btn sm" onclick={() => (mode = '')}>Cancel</button>

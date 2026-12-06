@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { merge, syncedPart, withSynced, stable, fingerprint, sameNamed, combineHabits, DEVICE_ONLY, type SyncData } from '$lib/sync';
-import { sanitize } from '$lib/store.svelte';
+import { loadDocument, sanitize } from '$lib/store.svelte';
+import { buried, joinBag } from '$lib/stamps';
+import { alive, bury, emptyClock, isGone, observe, touch, type Clock } from '@fuwa/core/merge';
+import { fingerprint as docFingerprint } from '@fuwa/core/syncCheck';
 import type { AppState, Habit, Note, Session } from '$lib/types';
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
@@ -232,5 +235,166 @@ describe('merge', () => {
     expect(out.habits[0].days['2026-11-23']).toBe(1);
     expect(out.count).toBe(2);
     expect(out.sessions.map((s) => s.id)).toEqual(['pc', 'split']);
+  });
+});
+
+describe('version stamps', () => {
+  const SPEC = { lists: ['habits', 'sessions', 'notes', 'tasks', 'timers', 'trash'] as const };
+  const start = () =>
+    part({
+      habits: [habit('h1', { name: 'Piano', color: 'sage', goal: 7, look: '', min: { d: 10 }, days: { d: 1 } })]
+    });
+
+  interface Node {
+    id: string;
+    doc: SyncData;
+    clock: Clock;
+    peers: Map<string, SyncData>;
+  }
+  function node(id: string, doc: SyncData): Node {
+    const peers = new Map<string, SyncData>();
+    return { id, doc: structuredClone(doc), clock: emptyClock(), peers };
+  }
+  function edit(n: Node, patch: Record<string, unknown>) {
+    const i = n.doc.habits.findIndex((h) => h.id === 'h1');
+    const stepped = touch(n.doc.habits[i], patch, n.clock, n.id);
+    n.clock = stepped.clock;
+    n.doc.habits[i] = stepped.record as Habit;
+  }
+  function addMin(n: Node, extra: number) {
+    const h = n.doc.habits.find((x) => x.id === 'h1')!;
+    h.min = { ...h.min, d: (h.min.d ?? 0) + extra };
+    h.days = { ...h.days, d: (h.days.d ?? 0) + 1 };
+  }
+  function link(nodes: Node[], base: SyncData) {
+    for (const a of nodes) for (const b of nodes) if (a !== b) a.peers.set(b.id, structuredClone(base));
+  }
+  function syncNodes(a: Node, b: Node) {
+    const base = a.peers.get(b.id) ?? null;
+    const merged = merge(base, a.doc, b.doc);
+    a.doc = structuredClone(merged);
+    b.doc = structuredClone(merged);
+    const saved = structuredClone(merged);
+    a.peers.set(b.id, structuredClone(saved));
+    b.peers.set(a.id, structuredClone(saved));
+    a.clock = observe(a.clock, a.doc, SPEC);
+    b.clock = observe(b.clock, b.doc, SPEC);
+  }
+  function view(n: Node) {
+    const h = n.doc.habits.find((x) => x.id === 'h1');
+    return { name: h?.name, color: h?.color, goal: h?.goal, look: h?.look, min: h?.min?.d, rows: n.doc.habits.map((x) => x.id + (isGone(x as never) ? '*' : '')) };
+  }
+  async function sameDoc(nodes: Node[]) {
+    expect(nodes.map(view)).toEqual(nodes.map(() => view(nodes[0])));
+    const hashes = await Promise.all(nodes.map((n) => docFingerprint(n.doc)));
+    expect(new Set(hashes).size).toBe(1);
+  }
+
+  it('four devices with conflicting edits converge, and minutes still add', async () => {
+    const base = start();
+    const run = async (order: [string, string][]) => {
+      const ids = ['aaaa', 'bbbb', 'cccc', 'dddd'];
+      const nodes = Object.fromEntries(ids.map((id) => [id, node(id, base)])) as Record<string, Node>;
+      link(Object.values(nodes), base);
+      edit(nodes.aaaa, { name: 'Reading' });
+      edit(nodes.bbbb, { color: 'rose' });
+      edit(nodes.cccc, { goal: 3 });
+      edit(nodes.dddd, { look: 'mochi' });
+      addMin(nodes.aaaa, 20);
+      addMin(nodes.bbbb, 5);
+      /* Out along the line, then back, so each pair's base includes what already travelled. */
+      for (const [x, y] of order) syncNodes(nodes[x], nodes[y]);
+      for (const [x, y] of [...order].reverse()) syncNodes(nodes[x], nodes[y]);
+      await sameDoc(Object.values(nodes));
+      const h = nodes.aaaa.doc.habits.find((x) => x.id === 'h1')!;
+      expect(h.name).toBe('Reading');
+      expect(h.color).toBe('rose');
+      expect(h.goal).toBe(3);
+      expect(h.look).toBe('mochi');
+      expect(h.min.d).toBe(35);
+      expect(alive(nodes.aaaa.doc.habits)).toHaveLength(1);
+    };
+    const line: [string, string][] = [
+      ['aaaa', 'bbbb'],
+      ['bbbb', 'cccc'],
+      ['cccc', 'dddd']
+    ];
+    const other: [string, string][] = [
+      ['dddd', 'cccc'],
+      ['cccc', 'bbbb'],
+      ['bbbb', 'aaaa']
+    ];
+    await run(line);
+    await run(other);
+  });
+
+  it('a delete that has seen the edits stays deleted on every device', async () => {
+    const base = start();
+    const ids = ['aaaa', 'bbbb', 'cccc', 'dddd'];
+    const nodes = Object.fromEntries(ids.map((id) => [id, node(id, base)])) as Record<string, Node>;
+    link(Object.values(nodes), base);
+    edit(nodes.aaaa, { name: 'Reading' });
+    edit(nodes.bbbb, { color: 'rose' });
+    for (const [x, y] of [
+      ['aaaa', 'bbbb'],
+      ['aaaa', 'cccc'],
+      ['aaaa', 'dddd'],
+      ['bbbb', 'cccc'],
+      ['bbbb', 'dddd'],
+      ['cccc', 'dddd']
+    ] as [string, string][]) {
+      syncNodes(nodes[x], nodes[y]);
+    }
+    const gone = bury(nodes.aaaa.doc.habits.find((h) => h.id === 'h1')!, nodes.aaaa.clock, 'aaaa');
+    nodes.aaaa.clock = gone.clock;
+    nodes.aaaa.doc.habits = nodes.aaaa.doc.habits.map((h) => (h.id === 'h1' ? (gone.record as Habit) : h));
+    for (const id of ['bbbb', 'cccc', 'dddd']) syncNodes(nodes.aaaa, nodes[id]);
+    for (const [x, y] of [
+      ['bbbb', 'cccc'],
+      ['bbbb', 'dddd'],
+      ['cccc', 'dddd']
+    ] as [string, string][]) {
+      syncNodes(nodes[x], nodes[y]);
+    }
+    await sameDoc(Object.values(nodes));
+    for (const n of Object.values(nodes)) {
+      expect(alive(n.doc.habits).some((h) => h.id === 'h1')).toBe(false);
+      expect(n.doc.habits.some((h) => h.id === 'h1' && isGone(h as never))).toBe(true);
+    }
+  });
+
+  it('an older copy without stamps still adds minutes, and a stamped rename wins', () => {
+    const base = start();
+    let clock = emptyClock();
+    const mine = structuredClone(base);
+    const stepped = touch(mine.habits[0], { name: 'Reading' }, clock, 'phone');
+    clock = stepped.clock;
+    mine.habits[0] = stepped.record as Habit;
+    mine.habits[0].min = { d: 40 };
+    const theirs = start();
+    theirs.habits[0].min = { d: 25 };
+    const out = merge(base, mine, theirs);
+    expect(out.habits[0].name).toBe('Reading');
+    expect(out.habits[0].min.d).toBe(55);
+  });
+
+  it('does not keep the sync fingerprint, and keeps a tombstone out of the screen', () => {
+    const stamped = sanitize({
+      _fp: 'abc',
+      habits: [{ ...habit('h1'), _fp: 'nope', _fuwa: { was: { v: { _mod: 1 }, w: 1, by: '' } } }]
+    });
+    expect(JSON.stringify(stamped)).not.toContain('"_fp"');
+    expect(stamped.habits[0]._fuwa).toBeTruthy();
+
+    let clock = emptyClock();
+    const row = touch(habit('gone', { name: 'Gone' }), { name: 'Gone' }, clock, 'phone');
+    clock = row.clock;
+    const tomb = bury(row.record, clock, 'phone');
+    const loaded = loadDocument({ habits: [tomb.record, habit('h2')], onboarded: true });
+    expect(loaded.habits.map((h) => h.id)).toEqual(['h2']);
+    const saved = JSON.stringify(joinBag(loaded, buried));
+    expect(saved).not.toContain('"_fp"');
+    expect(JSON.parse(saved).habits.some((h: { id: string }) => h.id === 'gone')).toBe(true);
+    loadDocument({});
   });
 });

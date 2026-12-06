@@ -24,10 +24,11 @@
  * timer, desktop-only options, the daily reminder, which habit or task the timer is linked to, flip-to-focus and the
  * sound settings, and whether this PC looks for a signed GitHub update.
  */
-import type { AppState, Session } from './types';
+import type { AppState, Habit, Session } from './types';
 import { day } from './dates';
 import { DAILY_BONUS } from './together';
 import { applyMoves } from './habitMerge';
+import { alive, isGone, merge3 } from '@fuwa/core/merge';
 
 /** Settings that stay on each device. Everything else in AppState syncs. */
 export const DEVICE_ONLY = [
@@ -307,9 +308,9 @@ export function sameNamed(mine: SyncData, theirs: SyncData): { mine: string; the
   const tIds = new Set(theirs.habits.map((h) => h.id));
   const mIds = new Set(mine.habits.map((h) => h.id));
   const out: { mine: string; theirs: string; name: string }[] = [];
-  for (const m of mine.habits) {
+  for (const m of alive(mine.habits)) {
     if (tIds.has(m.id)) continue;
-    const t = theirs.habits.find((x) => !mIds.has(x.id) && norm(x.name) === norm(m.name) && !out.some((o) => o.theirs === x.id));
+    const t = alive(theirs.habits).find((x) => !mIds.has(x.id) && norm(x.name) === norm(m.name) && !out.some((o) => o.theirs === x.id));
     if (t) out.push({ mine: m.id, theirs: t.id, name: m.name });
   }
   return out;
@@ -345,21 +346,117 @@ function mergedCount(base: SyncData, mine: SyncData, theirs: SyncData): number {
   return Math.max(0, mine.count + theirs.count - (base.count || 0));
 }
 
+const CLOCK_LISTS = ['habits', 'sessions', 'notes', 'tasks', 'timers', 'trash'] as const;
+
+function hasFuwa(v: unknown): boolean {
+  if (Array.isArray(v)) return v.some(hasFuwa);
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    if (o._fuwa) return true;
+    return Object.values(o).some(hasFuwa);
+  }
+  return false;
+}
+
+type Row = { id: string; days?: Habit['days']; min?: Habit['min']; ch?: Habit['ch']; kind?: string; habit?: Habit; _fuwa?: { rev?: Record<string, unknown>; alt?: Record<string, unknown> } };
+
+/** Counts are not decided by a version vector. Drop any stamp the general merge left on them. */
+function withoutCountStamps<T extends { _fuwa?: { rev?: Record<string, unknown>; alt?: Record<string, unknown> } }>(row: T): T {
+  const fuwa = row._fuwa;
+  if (!fuwa) return row;
+  const rev = { ...(fuwa.rev ?? {}) };
+  const alt = { ...(fuwa.alt ?? {}) };
+  for (const k of ['days', 'min']) {
+    delete rev[k];
+    delete alt[k];
+  }
+  const next = { ...fuwa };
+  if (Object.keys(rev).length) next.rev = rev;
+  else delete next.rev;
+  if (Object.keys(alt).length) next.alt = alt;
+  else delete next.alt;
+  return { ...row, _fuwa: next };
+}
+
+/** Keep the additive counts from the old merge, and the other fields from the version-vector merge. */
+function blend(legacy: SyncData, base: SyncData, mine: SyncData, theirs: SyncData): SyncData {
+  const clocked = merge3(base, mine, theirs, { lists: CLOCK_LISTS });
+  const out = structuredClone(legacy);
+  for (const key of CLOCK_LISTS) {
+    const rows = clocked[key] as Row[];
+    const leg = new Map((legacy[key] as Row[]).map((r) => [r.id, r]));
+    const baseBy = new Map(((base[key] as Row[] | undefined) ?? []).map((r) => [r.id, r]));
+    const mineBy = new Map((mine[key] as Row[]).map((r) => [r.id, r]));
+    const theirsBy = new Map((theirs[key] as Row[]).map((r) => [r.id, r]));
+    const ordered: Row[] = [];
+    const seen = new Set<string>();
+    const put = (row: Row) => {
+      if (seen.has(row.id)) return;
+      seen.add(row.id);
+      if (isGone(row as never)) {
+        ordered.push(withoutCountStamps(row));
+        return;
+      }
+      const add = leg.get(row.id);
+      if (key === 'habits' && add) {
+        const chaptersStamped = [baseBy.get(row.id), mineBy.get(row.id), theirsBy.get(row.id)].some((h) => h?.ch?.some((c) => (c as { _fuwa?: unknown })._fuwa));
+        const ch = chaptersStamped
+          ? merge3(
+              baseBy.get(row.id) ? { ch: baseBy.get(row.id)?.ch ?? [] } : null,
+              { ch: mineBy.get(row.id)?.ch ?? [] },
+              { ch: theirsBy.get(row.id)?.ch ?? [] },
+              { lists: ['ch'] }
+            ).ch
+          : (add.ch ?? row.ch);
+        ordered.push(withoutCountStamps({ ...row, days: add.days, min: add.min, ch }));
+        return;
+      }
+      if (key === 'trash' && row.kind === 'habit' && add?.kind === 'habit' && row.habit && add.habit) {
+        ordered.push(withoutCountStamps({ ...row, habit: withoutCountStamps({ ...row.habit, days: add.habit.days, min: add.habit.min }) }));
+        return;
+      }
+      ordered.push(withoutCountStamps(row));
+    };
+    for (const row of legacy[key] as Row[]) {
+      const c = rows.find((r) => r.id === row.id);
+      if (c) put(c);
+    }
+    for (const row of rows) put(row);
+    (out as unknown as Record<string, unknown>)[key] = ordered;
+  }
+  if (hasFuwa(base.mine) || hasFuwa(mine.mine) || hasFuwa(theirs.mine)) {
+    const mineClock = merge3(
+      { companions: base.mine.companions, sounds: base.mine.sounds, themes: base.mine.themes },
+      { companions: mine.mine.companions, sounds: mine.mine.sounds, themes: mine.mine.themes },
+      { companions: theirs.mine.companions, sounds: theirs.mine.sounds, themes: theirs.mine.themes },
+      { lists: ['companions', 'sounds', 'themes'] }
+    );
+    out.mine = { ...out.mine, companions: mineClock.companions, sounds: mineClock.sounds, themes: mineClock.themes };
+  }
+  out.petals = legacy.petals;
+  out.count = legacy.count;
+  out.log = legacy.log;
+  out.misc = legacy.misc;
+  return out;
+}
+
 /** Combine base, mine and theirs into one. `base` is null when there is no shared base yet (see estimateBase). */
 export function merge(base: SyncData | null, mine: SyncData, theirs: SyncData, combined: string[] = []): SyncData {
   const b = base ?? estimateBase(mine, theirs, combined);
-  const out = mergeObject(
+  const legacy = mergeObject(
     b as unknown as Record<string, unknown> | undefined,
     mine as unknown as Record<string, unknown>,
     theirs as unknown as Record<string, unknown>,
     []
   ) as unknown as SyncData;
   /* The first sync estimates its own base, which already accounts for count. A later sync can see a day roll. */
-  if (base) out.count = mergedCount(base, mine, theirs);
+  if (base) legacy.count = mergedCount(base, mine, theirs);
+  /* Rows without version stamps keep the merge above. Stamped rows pick non-count fields by version vector. */
+  const out = hasFuwa(b) || hasFuwa(mine) || hasFuwa(theirs) ? blend(legacy, b, mine, theirs) : legacy;
   /* Merges made on either side are finished here, so a habit used on the other device meanwhile folds in again. */
   applyMoves(out);
   /* Something changed on one side while it was deleted on the other is back in use: it leaves Recently deleted. */
-  const active = new Set([...out.habits.map((x) => x.id), ...out.notes.map((x) => x.id), ...out.sessions.map((x) => x.id)]);
+  const active = new Set([...alive(out.habits).map((x) => x.id), ...alive(out.notes).map((x) => x.id), ...alive(out.sessions).map((x) => x.id)]);
   out.trash = out.trash.filter((x) =>
     x.kind === 'habit' ? x.into !== undefined || !active.has(x.habit.id) : x.kind === 'note' ? !active.has(x.note.id) : !active.has(x.session.id)
   );
