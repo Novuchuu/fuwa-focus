@@ -70,6 +70,9 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(PairLinks.Bridge(this), "FuwaPair")
     // "Update from the PC" (UpdateInstaller.kt): hands a copied update to Android's installer.
     webView.addJavascriptInterface(UpdateInstaller.Bridge(this), "FuwaUpdate")
+    // The music strip (MediaListen.kt) and which app is in front during focus (UsageBridge.kt).
+    webView.addJavascriptInterface(PhoneMedia.Bridge(this), "FuwaMedia")
+    webView.addJavascriptInterface(UsageBridge.Bridge(this), "FuwaUsage")
     // The page's first picture is ready, so the opening screen can go (Launch.kt).
     webView.addJavascriptInterface(Launch.Bridge(this), "FuwaLaunch")
   }

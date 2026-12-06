@@ -22,7 +22,7 @@
  *
  * Some settings belong to the device and never sync: the running timer, dark mode, the app icon, the lock-screen
  * timer, desktop-only options, the daily reminder, which habit or task the timer is linked to, flip-to-focus and the
- * sound settings.
+ * sound settings, and whether this PC looks for a signed GitHub update.
  */
 import type { AppState, Session } from './types';
 import { day } from './dates';
@@ -43,6 +43,7 @@ export const DEVICE_ONLY = [
   'music',
   'track',
   'apps',
+  'releaseUpdates',
   'remind',
   'link',
   'task',

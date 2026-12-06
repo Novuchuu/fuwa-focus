@@ -9,6 +9,9 @@ apk/build-status.txt
 Fuwa Focus Setup.exe
 tools/last-update-log.txt
 signing/
+# Tauri updater private key. Never commit it. The public key is TAURI_SIGNING_PUBLIC_KEY at build time.
+*.key
+fuwa-focus-updater.key
 *.tgz.part
 release/
 apk/*.version

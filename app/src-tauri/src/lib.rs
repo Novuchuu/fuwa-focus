@@ -5,6 +5,7 @@ mod pc;
 mod sync;
 mod download;
 mod front;
+mod release;
 
 /// The shape of the synced data (src/lib/sync.ts). Bump it whenever that changes: devices only sync with the
 /// same format, because an older app would drop what it doesn't know about and the result is saved on both.
@@ -205,7 +206,7 @@ mod media {
     }
 }
 
-/// Everywhere else there is no such player to ask, so the strip simply never appears.
+/// The phone reads the player in MediaListen.kt. Other systems have no player to ask, so the strip stays hidden.
 #[cfg(not(windows))]
 mod media {
     use super::Playing;
@@ -245,6 +246,18 @@ async fn media_open() -> bool {
 #[tauri::command]
 fn update_info() -> fuwa_core::update::UpdateInfo {
     fuwa_core::update::info()
+}
+
+/// Look for a signed GitHub release. Nothing is downloaded until [release_install], and only on Windows.
+#[tauri::command]
+async fn release_check(app: tauri::AppHandle) -> Result<Option<release::ReleaseOffer>, String> {
+    release::check(app).await
+}
+
+/// Download and install that release. The signature is checked first; a bad file is not run.
+#[tauri::command]
+async fn release_install(app: tauri::AppHandle) -> Result<(), String> {
+    release::install(app).await
 }
 
 /// Open the updater window and close the app so it can be replaced.
@@ -325,6 +338,9 @@ pub fn run() {
             let _ = w.set_focus();
         }
     }));
+    // Windows: signed updates from this repo's GitHub releases. The page only calls it when asked (release.rs).
+    #[cfg(desktop)]
+    let builder = builder.plugin(release::plugin());
     // The phone's own haptics, for the buzz when a session ends.
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_haptics::init());
@@ -402,6 +418,8 @@ pub fn run() {
             front_app,
             update_info,
             update_start,
+            release_check,
+            release_install,
             save_backup,
             open_backups,
             save_file,

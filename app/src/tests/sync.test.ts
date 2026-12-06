@@ -141,6 +141,10 @@ describe('merge', () => {
     const me = state({ dark: 'dark', icon: 'x', link: 'h1', habits: [habit('h1')] });
     const d = syncedPart(me);
     for (const k of DEVICE_ONLY) expect(k in d).toBe(false);
+    expect(DEVICE_ONLY).toContain('releaseUpdates');
+    expect(me.releaseUpdates).toBe(false);
+    expect(sanitize({ releaseUpdates: true }).releaseUpdates).toBe(true);
+    expect(sanitize({ releaseUpdates: 'yes' }).releaseUpdates).toBe(false);
     const other = withSynced(state({ dark: 'light', icon: '' }), d);
     expect(other.dark).toBe('light');
     expect(other.habits.map((h) => h.id)).toEqual(['h1']);

@@ -25,6 +25,10 @@
     <!-- Fuwa Focus: "Update from the PC" hands an update to Android's installer, which asks first (UpdateInstaller.kt). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Fuwa Focus: which app is in front during a focus session (UsageBridge.kt). Not granted at install.
+         Settings explains it, then opens Android's usage-access page. If the person says no, nothing is recorded. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
     <application
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -202,5 +206,16 @@
             <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
           </intent-filter>
         </receiver>
+        <!-- Fuwa Focus: song title and play buttons (MediaListen.kt). The system binds this only after the
+             person turns on notification access. The service does not read other notifications. -->
+        <service
+            android:name=".MediaListen"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

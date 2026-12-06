@@ -78,8 +78,92 @@ export interface Playing {
   source: string;
 }
 
-/** Desktop only: the system's current media player, or null when nothing has one open. */
+interface PhoneMedia {
+  allowed(): boolean;
+  ask(): void;
+  now(): string;
+  act(what: string): boolean;
+  open(): boolean;
+}
+interface PhoneUsage {
+  allowed(): boolean;
+  ask(): void;
+  front(): string;
+}
+function phoneMedia(): PhoneMedia | null {
+  const b = (globalThis as unknown as { FuwaMedia?: PhoneMedia }).FuwaMedia;
+  return b && typeof b.now === 'function' ? b : null;
+}
+function phoneUsage(): PhoneUsage | null {
+  const b = (globalThis as unknown as { FuwaUsage?: PhoneUsage }).FuwaUsage;
+  return b && typeof b.front === 'function' ? b : null;
+}
+
+/** Android: whether notification access is on. Null when this isn't the phone app. */
+export function phoneMediaAllowed(): boolean | null {
+  const b = phoneMedia();
+  if (!b) return null;
+  try {
+    return !!b.allowed();
+  } catch {
+    return false;
+  }
+}
+/** Opens Android's notification-access page. The page explains it before calling this. */
+export function openPhoneMediaAccess(): void {
+  try {
+    phoneMedia()?.ask();
+  } catch {
+    /* this phone has no such page */
+  }
+}
+/** Android: whether usage access is on. Null when this isn't the phone app. */
+export function phoneUsageAllowed(): boolean | null {
+  const b = phoneUsage();
+  if (!b) return null;
+  try {
+    return !!b.allowed();
+  } catch {
+    return false;
+  }
+}
+/** Opens Android's usage-access page. The page explains it before calling this. */
+export function openPhoneUsageAccess(): void {
+  try {
+    phoneUsage()?.ask();
+  } catch {
+    /* this phone has no such page */
+  }
+}
+
+function playingFrom(raw: string): Playing | null {
+  let p: Partial<Playing>;
+  try {
+    p = JSON.parse(raw) as Partial<Playing>;
+  } catch {
+    return null;
+  }
+  if (!p || typeof p.title !== 'string') return null;
+  return {
+    title: p.title.slice(0, 120),
+    artist: String(p.artist ?? '').slice(0, 80),
+    playing: !!p.playing,
+    source: String(p.source ?? '').slice(0, 40)
+  };
+}
+
+/** The system's current media player, or null when nothing has one open or access is off. */
 export async function mediaNow(): Promise<Playing | null> {
+  const phone = phoneMedia();
+  if (phone) {
+    try {
+      if (!phone.allowed()) return null;
+      const raw = phone.now();
+      return raw ? playingFrom(raw) : null;
+    } catch {
+      return null;
+    }
+  }
   if (!onDesktopApp()) return null;
   try {
     const p = await invoke<Playing | null>('media_now');
@@ -89,8 +173,17 @@ export async function mediaNow(): Promise<Playing | null> {
   }
 }
 
-/** Desktop only: press play/pause, next or previous on the system's current media player. */
+/** Press play/pause, next or previous on the system's current media player. */
 export async function mediaAct(what: 'toggle' | 'next' | 'prev'): Promise<void> {
+  const phone = phoneMedia();
+  if (phone) {
+    try {
+      if (phone.allowed()) phone.act(what);
+    } catch {
+      /* no player to control */
+    }
+    return;
+  }
   if (!onDesktopApp()) return;
   try {
     await invoke('media_act', { what });
@@ -99,8 +192,17 @@ export async function mediaAct(what: 'toggle' | 'next' | 'prev'): Promise<void> 
   }
 }
 
-/** Desktop only: bring the program that is playing to the front. */
+/** Bring the program that is playing to the front. */
 export async function mediaOpen(): Promise<void> {
+  const phone = phoneMedia();
+  if (phone) {
+    try {
+      if (phone.allowed()) phone.open();
+    } catch {
+      /* nothing to open */
+    }
+    return;
+  }
   if (!onDesktopApp()) return;
   try {
     await invoke('media_open');
@@ -136,8 +238,47 @@ export async function updateStart(): Promise<boolean> {
   }
 }
 
-/** Desktop only: the file name of the program whose window is in front (e.g. "chrome"), or null. */
+/** A signed GitHub release newer than this copy, or null when there isn't one. `error` is a sentence to show. */
+export async function releaseCheck(): Promise<{ offer: { version: string; notes: string } | null; error: string }> {
+  if (!onWindowsApp()) return { offer: null, error: '' };
+  try {
+    const o = await invoke<{ version: string; notes: string } | null>('release_check');
+    if (!o) return { offer: null, error: '' };
+    const version = String(o.version ?? '').slice(0, 32);
+    if (!/^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$/.test(version)) {
+      return { offer: null, error: "That release didn't look right, so nothing was downloaded." };
+    }
+    return { offer: { version, notes: String(o.notes ?? '').slice(0, 600) }, error: '' };
+  } catch (e) {
+    const msg = typeof e === 'string' ? e : '';
+    return { offer: null, error: msg.slice(0, 240) || "Couldn't check for updates." };
+  }
+}
+
+/** Download and install the signed release. Resolves an error sentence, or hangs while the app closes to install. */
+export async function releaseInstall(): Promise<string> {
+  if (!onWindowsApp()) return '';
+  try {
+    await invoke('release_install');
+    return '';
+  } catch (e) {
+    const msg = typeof e === 'string' ? e : '';
+    return msg.slice(0, 240) || "The update couldn't be installed.";
+  }
+}
+
+/** The name of the program in front (a file name on Windows, an app label on Android), or null. */
 export async function frontApp(): Promise<string | null> {
+  const usage = phoneUsage();
+  if (usage) {
+    try {
+      if (!usage.allowed()) return null;
+      const n = usage.front();
+      return typeof n === 'string' && n.trim() ? n.trim().slice(0, 60) : null;
+    } catch {
+      return null;
+    }
+  }
   if (!onDesktopApp()) return null;
   try {
     const n = await invoke<string | null>('front_app');

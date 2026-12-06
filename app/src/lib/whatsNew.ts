@@ -11,6 +11,14 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.9.0',
+    items: [
+      { icon: '↓', title: 'Updates on Windows', text: 'Settings can look for a signed update from this app\'s GitHub releases. It stays off until you turn it on, and it only checks when you ask.' },
+      { icon: '♪', title: 'Music on your phone', text: 'The music strip can show what\'s playing. It explains notification access first, and the song title stays on the phone.' },
+      { icon: '▣', title: 'Apps during focus', text: 'On Android you can record which app was in front during a focus session. Usage access is optional, and you can say no.' }
+    ]
+  },
+  {
     v: '0.8.0',
     items: [
       { icon: '✿', title: 'Petals from focus', text: 'Petals come only from minutes you focus. The petals you already have stay.' },
