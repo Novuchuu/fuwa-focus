@@ -1,5 +1,6 @@
 import { day, today, weekStart } from './dates';
 import { OTHER_COLOR, colorHex, isColor } from './colors';
+import { alive } from '@fuwa/core/merge';
 import type { Habit } from './types';
 
 export interface Cell {
@@ -82,7 +83,7 @@ export function newHabit(name: string, goal: number, mins: unknown, color = 'sag
 }
 
 /** Habits in use (not archived), in their order. */
-export const activeHabits = (habits: Habit[]): Habit[] => habits.filter((h) => !h.arch);
+export const activeHabits = (habits: Habit[]): Habit[] => alive(habits).filter((h) => !h.arch);
 /** Archive a habit: it keeps everything, but leaves Today, the widgets and the start buttons. */
 export function archiveHabit(h: Habit, now = Date.now()): void {
   h.arch = now;

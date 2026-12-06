@@ -36,7 +36,11 @@ fn phone_name() -> &'static Mutex<String> {
 
 /// This device's name as the others see it: the computer's name on a PC, the phone's model on a phone.
 fn my_name() -> String {
-    if cfg!(mobile) { phone_name().lock().unwrap().clone() } else { pc_name() }
+    if cfg!(mobile) {
+        phone_name().lock().unwrap().clone()
+    } else {
+        pc_name()
+    }
 }
 
 /// Phone: the page says what this phone is called (its model), for the devices it pairs with.
@@ -54,7 +58,9 @@ pub fn sync_set_name(name: String) {
 
 /// This computer's name, shown on the phone ("Pair with Desk-PC?").
 fn pc_name() -> String {
-    let n = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
+    let n = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
     let n: String = n.chars().filter(|c| !c.is_control()).take(40).collect();
     if n.trim().is_empty() { "PC".into() } else { n }
 }
@@ -94,13 +100,29 @@ impl p2p::Host for PageHost {
             let _ = w.show();
             let _ = w.set_focus();
         }
-        ask(&self.0, "pair", "fuwa-sync-pair", json!({"id": id, "name": name}), Duration::from_secs(90)).as_deref() == Some("yes")
+        ask(
+            &self.0,
+            "pair",
+            "fuwa-sync-pair",
+            json!({"id": id, "name": name}),
+            Duration::from_secs(90),
+        )
+        .as_deref()
+            == Some("yes")
     }
     fn begin(&self, id: &str) -> Option<String> {
         ask(&self.0, "begin", "fuwa-sync-begin", json!({"id": id}), Duration::from_secs(15)).filter(|d| !d.is_empty())
     }
     fn merged(&self, id: &str, data: String) -> bool {
-        ask(&self.0, "merged", "fuwa-sync-merged", json!({"id": id, "data": data}), Duration::from_secs(15)).as_deref() == Some("ok")
+        ask(
+            &self.0,
+            "merged",
+            "fuwa-sync-merged",
+            json!({"id": id, "data": data}),
+            Duration::from_secs(15),
+        )
+        .as_deref()
+            == Some("ok")
     }
     fn done(&self, id: &str, ok: bool, files: usize) {
         let _ = self.0.emit("fuwa-sync-done", json!({"id": id, "ok": ok, "files": files}));
@@ -135,8 +157,42 @@ fn ensure_host(app: &AppHandle) -> Result<Arc<p2p::HostState>, String> {
     Ok(st)
 }
 
-/// At start-up: listen if a device is already paired.
+fn shared_root() -> Option<std::path::PathBuf> {
+    fuwa_core::shared_folder()
+}
+
+/// Keep an existing identity.key. Share the trusted list both ways. A revoked device is not brought back.
+fn adopt(app: &AppHandle) {
+    let (Some(root), Ok(dir)) = (shared_root(), sync_dir(app)) else {
+        return;
+    };
+    let _ = fuwa_core::share::adopt_keys(&dir, &root);
+    let _ = fuwa_core::share::share_peers(&dir, &root);
+}
+
+/// After a pairing: register this app's saved data, and pull any bundles already on this computer.
+fn after_pair(app: &AppHandle) {
+    adopt(app);
+    let Some(root) = shared_root() else { return };
+    if let Ok(dir) = app.path().app_data_dir() {
+        if let Ok(bytes) = std::fs::read(dir.join("state.json")) {
+            let _ = fuwa_core::share::register_bundle(&root, "fuwa-focus", "Fuwa Focus", &bytes);
+        }
+        let _ = fuwa_core::share::pull_bundle(&root, &dir);
+    }
+}
+
+/// At start-up: share the pairing key, listen if a device is already paired, and reschedule background sync.
 pub fn start(app: &AppHandle) {
+    adopt(app);
+    #[cfg(target_os = "android")]
+    if shared_root().is_some_and(|root| fuwa_core::share::background_enabled(&root)) {
+        let _ = android_background(true);
+    }
+    #[cfg(windows)]
+    if let Some(root) = shared_root() {
+        register_syncd(&root);
+    }
     let Ok(dir) = sync_dir(app) else { return };
     if !p2p::peers(&dir).is_empty() {
         let _ = ensure_host(app);
@@ -170,7 +226,12 @@ pub struct Me {
 
 #[tauri::command(async)]
 pub fn sync_me(app: AppHandle) -> Result<Me, String> {
-    Ok(Me { id: p2p::keys(&sync_dir(&app)?)?.id(), name: my_name(), version: fuwa_core::app().version, format: fuwa_core::app().format })
+    Ok(Me {
+        id: p2p::keys(&sync_dir(&app)?)?.id(),
+        name: my_name(),
+        version: fuwa_core::app().version,
+        format: fuwa_core::app().format,
+    })
 }
 
 #[tauri::command(async)]
@@ -198,7 +259,13 @@ pub struct LinkInfo {
 #[tauri::command]
 pub fn sync_read_link(link: String) -> Option<LinkInfo> {
     p2p::parse_link(&link).map(|t| LinkInfo {
-        name: if !t.name.is_empty() { t.name } else if t.kind == "phone" { "Phone".into() } else { "PC".into() },
+        name: if !t.name.is_empty() {
+            t.name
+        } else if t.kind == "phone" {
+            "Phone".into()
+        } else {
+            "PC".into()
+        },
         host: t.host,
         kind: t.kind,
     })
@@ -214,14 +281,18 @@ fn clean_name(name: &str) -> String {
 pub fn sync_pair_link(app: AppHandle, link: String, name: String) -> Result<p2p::Peer, String> {
     let t = p2p::parse_link(&link).ok_or("That isn't a Fuwa Focus pairing code.")?;
     let dir = sync_dir(&app)?;
-    p2p::pair(&dir, &p2p::keys(&dir)?, &t, &clean_name(&name))
+    let peer = p2p::pair(&dir, &p2p::keys(&dir)?, &t, &clean_name(&name))?;
+    after_pair(&app);
+    Ok(peer)
 }
 
 /// Pair from the 6 digits typed in by hand (finds the PC showing a code on this network).
 #[tauri::command(async)]
 pub fn sync_pair_code(app: AppHandle, code: String, name: String) -> Result<p2p::Peer, String> {
     let dir = sync_dir(&app)?;
-    p2p::pair_code(&dir, &p2p::keys(&dir)?, code.trim(), &clean_name(&name))
+    let peer = p2p::pair_code(&dir, &p2p::keys(&dir)?, code.trim(), &clean_name(&name))?;
+    after_pair(&app);
+    Ok(peer)
 }
 
 fn session() -> &'static Mutex<Option<p2p::Session>> {
@@ -273,7 +344,12 @@ pub fn sync_cancel() {
 #[tauri::command(async)]
 pub fn sync_get_update(app: AppHandle, id: String) -> Result<String, String> {
     let dir = sync_dir(&app)?;
-    let out = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("updates").join("fuwa-focus.apk");
+    let out = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("updates")
+        .join("fuwa-focus.apk");
     let _ = std::fs::remove_file(&out);
     let a = app.clone();
     let last = std::sync::atomic::AtomicU64::new(0);
@@ -286,4 +362,142 @@ pub fn sync_get_update(app: AppHandle, id: String) -> Result<String, String> {
         }
     })?;
     Ok(out.to_string_lossy().into_owned())
+}
+
+/// Forget a lost device and mark it so a later introduction cannot put it back.
+#[tauri::command]
+pub fn sync_revoke(app: AppHandle, id: String) -> Result<(), String> {
+    p2p::revoke(&sync_dir(&app)?, &id)
+}
+
+/// Background sync is off until someone turns it on. The flag lives in the shared folder, not in this app's data.
+#[tauri::command]
+pub fn sync_background() -> bool {
+    shared_root().as_deref().is_some_and(fuwa_core::share::background_enabled)
+}
+
+#[tauri::command]
+pub fn sync_set_background(on: bool) -> Result<(), String> {
+    let Some(root) = shared_root() else {
+        return Err("No home folder for background sync.".into());
+    };
+    fuwa_core::share::set_background(&root, on)?;
+    #[cfg(windows)]
+    register_syncd(&root);
+    #[cfg(target_os = "android")]
+    android_background(on)?;
+    Ok(())
+}
+
+/// Remember a hotspot or USB address for the next sync. A public address is refused.
+#[tauri::command]
+pub fn sync_remember_direct(app: AppHandle, host: String) -> Result<(), String> {
+    fuwa_core::near::remember_direct(&sync_dir(&app)?, &host).map(|_| ())
+}
+
+/// Pair using an address the person typed.
+#[tauri::command(async)]
+pub fn sync_pair_at(app: AppHandle, host: String, code: String, name: String) -> Result<p2p::Peer, String> {
+    let dir = sync_dir(&app)?;
+    let peer = p2p::pair_at(&dir, &p2p::keys(&dir)?, &host, &code, &clean_name(&name))?;
+    after_pair(&app);
+    Ok(peer)
+}
+
+#[derive(serde::Serialize)]
+pub struct AwayState {
+    on: bool,
+    path: String,
+}
+
+/// Away-from-home sync. Off until a folder on this device is chosen.
+#[tauri::command]
+pub fn sync_away(app: AppHandle) -> Result<AwayState, String> {
+    let dir = sync_dir(&app)?;
+    let path = std::fs::read_to_string(dir.join("away.path")).unwrap_or_default();
+    let path = path.trim().to_string();
+    Ok(AwayState {
+        on: fuwa_core::away::enabled(&dir),
+        path,
+    })
+}
+
+#[tauri::command]
+pub fn sync_set_away(app: AppHandle, path: Option<String>) -> Result<(), String> {
+    fuwa_core::away::set_folder(&sync_dir(&app)?, path.as_deref())
+}
+
+#[derive(serde::Serialize)]
+pub struct AwayPart {
+    id: String,
+    data: String,
+}
+
+#[tauri::command]
+pub fn sync_away_collect(app: AppHandle) -> Result<Vec<AwayPart>, String> {
+    let dir = sync_dir(&app)?;
+    let id = p2p::keys(&dir)?.id();
+    let parts = fuwa_core::away::collect(&dir, &id)?;
+    Ok(parts
+        .into_iter()
+        .filter_map(|(id, bytes)| String::from_utf8(bytes).ok().map(|data| AwayPart { id, data }))
+        .collect())
+}
+
+#[tauri::command]
+pub fn sync_away_publish(app: AppHandle, data: String) -> Result<(), String> {
+    let dir = sync_dir(&app)?;
+    let id = p2p::keys(&dir)?.id();
+    fuwa_core::away::publish(&dir, &id, data.as_bytes())
+}
+
+/// True when a background helper left `pairing/inbox/wake`. The file is deleted here, then the page syncs.
+#[tauri::command]
+pub fn sync_consume_wake() -> bool {
+    let Some(root) = shared_root() else { return false };
+    let wake = root.join("pairing").join("inbox").join("wake");
+    if wake.is_file() {
+        let _ = std::fs::remove_file(&wake);
+        return true;
+    }
+    false
+}
+
+/// Ask Android to schedule or cancel the inexact Wi-Fi alarm. No notification.
+#[cfg(target_os = "android")]
+fn android_background(on: bool) -> Result<(), String> {
+    let ctx = ndk_context::android_context();
+    let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+    let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+    let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
+    env.call_static_method(
+        "app/fuwa/core/BackgroundSync",
+        "setEnabled",
+        "(Landroid/content/Context;Z)V",
+        &[jni::objects::JValue::Object(&activity), jni::objects::JValue::Bool(u8::from(on))],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Register fuwa-syncd with Windows only while background sync is on. The helper does not merge.
+#[cfg(windows)]
+fn register_syncd(root: &std::path::Path) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(syncd) = exe.parent().map(|d| d.join("fuwa-syncd.exe")) else {
+        return;
+    };
+    let line = fuwa_core::share::windows_startup_line(root, &syncd);
+    const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    const NAME: &str = "Fuwa Sync";
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    use std::os::windows::process::CommandExt;
+    let mut cmd = std::process::Command::new("reg.exe");
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    if line.is_empty() {
+        cmd.args(["delete", RUN_KEY, "/v", NAME, "/f"]);
+    } else {
+        cmd.args(["add", RUN_KEY, "/v", NAME, "/t", "REG_SZ", "/d", &line, "/f"]);
+    }
+    let _ = cmd.output();
 }

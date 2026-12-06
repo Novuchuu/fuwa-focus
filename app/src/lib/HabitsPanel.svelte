@@ -2,6 +2,7 @@
   import { S, save } from './store.svelte';
   import { MONTHS } from './dates';
   import { clock } from './clock.svelte';
+  import { alive } from '@fuwa/core/merge';
   import { newHabit, archiveHabit, unarchiveHabit } from './habits';
   import { colorHex } from './colors';
   import { dayDate } from './fmt';
@@ -157,7 +158,7 @@
   </div>
 
   <div id="habits" data-view={S.view}>
-    {#each S.habits.filter((x) => !x.arch) as h (h.id)}
+    {#each alive(S.habits).filter((x) => !x.arch) as h (h.id)}
       <HabitCard {h} hold={holdFor(h)} year={base.getFullYear()} month={base.getMonth()} open={!!open[h.id]} ontoggle={() => (open[h.id] = !open[h.id])} ondelete={() => del(h)} onarchive={() => archive(h)} />
     {:else}
       <div class="empty">

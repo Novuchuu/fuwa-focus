@@ -3,6 +3,19 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [0.10.0] - 2026-12-06
+
+### Added
+- **Sync across the devices you already paired.** Edits to a habit's name, colour and the rest meet up with version stamps, so a wrong clock cannot throw one away. Minutes, ticks and petals still add. A large sync can be undone for a few minutes, and the last few syncs are listed on this device.
+- **Background sync and away-from-home, both off until you turn them on.** Background sync uses an inexact Wi-Fi alarm on Android and a small helper on Windows. Neither shows a notification. Away-from-home writes an encrypted file in a folder you choose. Nothing is uploaded.
+- **Hotspot or USB.** Settings → Sync can use an address you type, such as a phone hotspot. A public address is refused.
+- **Lost device.** Unpair still forgets a device. Lost also stops another of your devices from introducing it again.
+- **Experimental MCP on the computer.** Settings can turn on a local server at 127.0.0.1. It stays off until you ask. A paired phone can offer this computer a checked installer, and this computer can fetch a signed GitHub release when you ask.
+- The sync format is 5. A paired device still on 0.9.0 waits until it updates, because that build does not say it can keep fields it does not know. A saved file from 0.9.0 still opens here.
+
+### Notes
+- Installers downloaded from GitHub are refused until a minisign release public key is added. No signing key is in this repository.
+
 ## [0.9.0] - 2026-12-06
 
 ### Added
@@ -258,6 +271,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.10.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.9.0
 [0.8.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.8.0
 [0.7.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.7.1

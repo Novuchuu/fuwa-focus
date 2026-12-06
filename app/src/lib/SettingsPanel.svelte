@@ -19,6 +19,7 @@
   import LabsPage from './LabsPage.svelte';
   import AppIconPage from './AppIconPage.svelte';
   import SyncPage from './SyncPage.svelte';
+  import McpSettings from '@fuwa/core/ui/McpSettings.svelte';
   import PersonalizePage from './PersonalizePage.svelte';
   import { canSync } from './native';
   import { sync } from './syncRun.svelte';
@@ -414,9 +415,13 @@
     <img src={pose(S.look, 'reading')} alt="" width="96" height="96" />
     <p class="sub">Fuwa Focus {__APP_VERSION__}</p>
   </div>
+  <div class="mcpHost">
+    <McpSettings />
+  </div>
   {/if}
 </section>
 
 <style>
   .relNotes{margin:0;font-size:.85rem;color:var(--ink-soft);overflow-wrap:anywhere;white-space:pre-wrap}
+  .mcpHost { --soft: var(--ink-soft); --danger: var(--mark); margin-top: 8px; }
 </style>

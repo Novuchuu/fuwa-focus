@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sync } from './syncRun.svelte';
+  import { sync, undoSync } from './syncRun.svelte';
 
   /*
    * The line that drops down from the top when a sync brings something ("Synced with Pixel 8 · 3 notes ·
@@ -58,6 +58,9 @@
         <span>{shown.text}</span>
       </span>
     </button>
+    {#if sync.undo}
+      <button type="button" class="undo" onclick={() => undoSync()}>Undo</button>
+    {/if}
   </div>
 {/if}
 
@@ -72,6 +75,9 @@
     justify-content: center;
     padding: 0 14px;
     pointer-events: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
     animation: drop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
   }
   .syncToast.leaving {
@@ -108,6 +114,18 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+  }
+  .undo {
+    pointer-events: auto;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--card-solid, var(--card));
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
   }
   .words b {
     font-weight: 700;

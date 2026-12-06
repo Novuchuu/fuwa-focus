@@ -145,7 +145,7 @@ export function applyMoves(st: Synced): void {
   for (const [src, r] of recs) if (final(r.to) !== src) into.set(src, r.to);
   if (!into.size) return;
   for (const h of [...st.habits]) {
-    if (!into.has(h.id)) continue;
+    if (!into.has(h.id) || !h.name || !h.days) continue;
     const to = st.habits.find((x) => x.id === final(h.id));
     if (!to || to === h) continue;
     const r = st.moved[h.id];

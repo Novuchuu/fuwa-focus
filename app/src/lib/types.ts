@@ -1,3 +1,4 @@
+import type { FuwaMeta } from '@fuwa/core/merge';
 import type { Timbre } from './audio';
 
 export type Mode = 'focus' | 'short' | 'long';
@@ -238,6 +239,17 @@ export type Trashed =
  * A theme someone made (theme maker). Four colours; everything else is worked out from them (themes.ts).
  * `dark` is true when the background is dark, which decides whether it is offered as a light or a dark theme.
  */
+/** Sync metadata. A tombstone may carry only `id`, `mod` and `_fuwa`. It is not shown. */
+export interface Habit { mod?: number; _fuwa?: FuwaMeta }
+export interface Chapter { mod?: number; _fuwa?: FuwaMeta }
+export interface Session { mod?: number; _fuwa?: FuwaMeta }
+export interface Task { mod?: number; _fuwa?: FuwaMeta }
+export interface SavedTimer { mod?: number; _fuwa?: FuwaMeta }
+export interface Note { mod?: number; _fuwa?: FuwaMeta }
+export interface MyCompanion { mod?: number; _fuwa?: FuwaMeta }
+export interface MySound { mod?: number; _fuwa?: FuwaMeta }
+export interface MyTheme { mod?: number; _fuwa?: FuwaMeta }
+
 export interface MyTheme {
   id: string;
   name: string;

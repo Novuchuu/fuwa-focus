@@ -20,7 +20,7 @@
   import WhatsNew from '$lib/WhatsNew.svelte';
   import HoldMenu from '$lib/HoldMenu.svelte';
   import { NEWS_VERSION } from '$lib/whatsNew';
-  import { startSyncHost, autoSyncNow, startAutoSync, sync, updateFromPc, newestElsewhere, olderElsewhere } from '$lib/syncRun.svelte';
+  import { startSyncHost, autoSyncNow, startAutoSync, catchUp, sync, updateFromPc, newestElsewhere, olderElsewhere } from '$lib/syncRun.svelte';
   import { homeTaps, notebookGo, settingsGo } from '$lib/nav.svelte';
   import { updateInfo, updateStart, onPhone, appDrawn } from '$lib/native';
   import { flushSave } from '$lib/store.svelte';
@@ -209,6 +209,7 @@
       watchStartLinks(onStartLinks).then((stop) => (gone ? stop() : (stopLinks = stop)));
       startSyncHost().then((f) => (stopHost = f));
       stopAuto = startAutoSync();
+      catchUp();
     }, ch ? 250 : 0);
     let stopAuto = () => {};
     let stopHost = () => {};
@@ -219,6 +220,7 @@
       if (document.visibilityState !== 'visible' || !started) return;
       widgetTap();
       arrived();
+      catchUp();
     };
     document.addEventListener('visibilitychange', onShow);
     window.addEventListener('focus', onShow);

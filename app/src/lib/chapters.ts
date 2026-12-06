@@ -9,6 +9,7 @@
  * a small "from <notebook>" tag. Sessions and minutes stay with the habit they belong to. All of it can be
  * undone right after.
  */
+import { alive } from '@fuwa/core/merge';
 import { bookOf } from './notes';
 import { archiveHabit, unarchiveHabit, minutesOn } from './habits';
 import type { AppState, Chapter, Habit, Note } from './types';
@@ -16,7 +17,7 @@ import type { AppState, Chapter, Habit, Note } from './types';
 const START = '2000-01-01';
 const newId = () => 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 
-export const dated = (h: Habit): Chapter[] => h.ch.filter((c) => !c.merged);
+export const dated = (h: Habit): Chapter[] => alive(h.ch).filter((c) => !c.merged);
 
 /** The chapter a day falls in, or null when the habit has no dated chapters. */
 export function chapterOn(h: Habit, k: string): Chapter | null {

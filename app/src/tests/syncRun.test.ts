@@ -50,6 +50,7 @@ vi.mock('$lib/native', async (orig) => {
 });
 
 const { S, sanitize, widgetSummary } = await import('$lib/store.svelte');
+const { baselineFrom } = await import('$lib/stamps');
 const { syncedPart } = await import('$lib/sync');
 const { syncWith, startSyncHost, sync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
 const { setMode, setStyle, startTicker, toggle } = await import('$lib/timer.svelte');
@@ -257,6 +258,7 @@ describe('a sync from the phone', () => {
   it('uses the shared base, so a deletion on the PC sticks', async () => {
     const both = pcState({ habits: [habit('a'), habit('b')] });
     S.habits = [habit('a'), habit('b')];
+    baselineFrom(S);
     pc.base = both;
     pc.data = pcState({ habits: [habit('a')] });
     await syncWith('abcd');

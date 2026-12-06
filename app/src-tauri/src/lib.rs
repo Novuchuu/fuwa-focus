@@ -1,56 +1,58 @@
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
-mod files;
-mod pc;
-mod sync;
 mod download;
+mod files;
 mod front;
+mod pc;
 mod release;
+mod sync;
 
 /// The shape of the synced data (src/lib/sync.ts). Bump it whenever that changes: devices only sync with the
 /// same format, because an older app would drop what it doesn't know about and the result is saved on both.
 /// Devices from before this existed send none, which means 1.
 /// 1: 0.1.0. 2: 0.2.0 (habits can hide their notebook: `hide`). 3: 0.3.0 (merging habits: `moved`, `apart`).
 /// 4: 0.6.0 (tasks: `tasks`, and a session's task `t`).
-pub const SYNC_FORMAT: u64 = 4;
+/// 5: 0.10.0 (version stamps `_fuwa` on fields that are not counts). A device still on format 4
+/// does not send `compat`, so sync waits until that device updates. Counts stay additive.
+pub const SYNC_FORMAT: u64 = 5;
 
 /// The app's saved data, read once at start. None on a first start.
-    #[tauri::command(async)]
-    fn load_state(app: tauri::AppHandle) -> Result<Option<String>, String> {
-        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        fuwa_core::state::read(&dir)
-    }
+#[tauri::command(async)]
+fn load_state(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fuwa_core::state::read(&dir)
+}
 
-    /// Save the app's data. Runs off the main thread; fuwa_core::state makes sure a save is never half-written.
-    /// Returns the space left on the device afterwards (bytes; None if unknown), so the page can warn early.
-    #[tauri::command(async)]
-    fn save_state(app: tauri::AppHandle, data: String) -> Result<Option<u64>, String> {
-        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        fuwa_core::state::write(&dir, &data)?;
-        Ok(fuwa_core::state::free_space(&dir))
-    }
+/// Save the app's data. Runs off the main thread; fuwa_core::state makes sure a save is never half-written.
+/// Returns the space left on the device afterwards (bytes; None if unknown), so the page can warn early.
+#[tauri::command(async)]
+fn save_state(app: tauri::AppHandle, data: String) -> Result<Option<u64>, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fuwa_core::state::write(&dir, &data)?;
+    Ok(fuwa_core::state::free_space(&dir))
+}
 
-    /// The notes being written (drafts.svelte.ts), kept as they're typed so a crash doesn't lose them.
-    #[tauri::command(async)]
-    fn load_draft(app: tauri::AppHandle) -> Result<Option<String>, String> {
-        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        fuwa_core::state::read_small(&dir, fuwa_core::state::DRAFT)
-    }
+/// The notes being written (drafts.svelte.ts), kept as they're typed so a crash doesn't lose them.
+#[tauri::command(async)]
+fn load_draft(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fuwa_core::state::read_small(&dir, fuwa_core::state::DRAFT)
+}
 
-    #[tauri::command(async)]
-    fn save_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
-        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        fuwa_core::state::write_small(&dir, fuwa_core::state::DRAFT, &data)
-    }
+#[tauri::command(async)]
+fn save_draft(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fuwa_core::state::write_small(&dir, fuwa_core::state::DRAFT, &data)
+}
 
-    /// Space left on the device where the data lives (bytes; None if unknown). Checked when the app opens.
-    #[tauri::command(async)]
-    fn storage_room(app: tauri::AppHandle) -> Option<u64> {
-        let dir = app.path().app_data_dir().ok()?;
-        fuwa_core::state::free_space(&dir)
-    }
+/// Space left on the device where the data lives (bytes; None if unknown). Checked when the app opens.
+#[tauri::command(async)]
+fn storage_room(app: tauri::AppHandle) -> Option<u64> {
+    let dir = app.path().app_data_dir().ok()?;
+    fuwa_core::state::free_space(&dir)
+}
 
-    /// "Add a sound from a link", step 1: how big is it, and is it a sound at all. See download.rs.
+/// "Add a sound from a link", step 1: how big is it, and is it a sound at all. See download.rs.
 #[tauri::command(async)]
 fn probe_sound(url: String) -> Result<download::Probe, String> {
     download::probe(&url)
@@ -310,6 +312,51 @@ fn front_app() -> Option<String> {
     front::front_app_name()
 }
 
+/// Experimental local MCP. Off until Settings turns it on. Desktop only; the server binds to 127.0.0.1.
+#[tauri::command]
+fn mcp_status() -> fuwa_core::mcp::Status {
+    fuwa_core::mcp::status()
+}
+#[tauri::command]
+fn mcp_set(patch: fuwa_core::mcp::Patch) -> Result<fuwa_core::mcp::Status, String> {
+    fuwa_core::mcp::apply(patch)
+}
+#[tauri::command]
+fn mcp_disable() -> fuwa_core::mcp::Status {
+    fuwa_core::mcp::disable()
+}
+#[tauri::command]
+fn mcp_log() -> Vec<fuwa_core::mcp::LogEntry> {
+    fuwa_core::mcp::log()
+}
+
+#[tauri::command(async)]
+fn sync_get_pc_update(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("sync");
+    let a = app.clone();
+    let path = fuwa_core::p2p::get_setup(&dir, &fuwa_core::p2p::keys(&dir)?, &id, |got, total| {
+        let _ = a.emit("fuwa-sync-pc-update", serde_json::json!({"got": got, "total": total}));
+    })?;
+    Ok(path.to_string_lossy().into_owned())
+}
+#[tauri::command(async)]
+fn update_fetch_release(app: tauri::AppHandle, version: String) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("sync");
+    let path = fuwa_core::release::fetch(&dir, fuwa_core::release::FetchMode::Install { version })?;
+    Ok(path.to_string_lossy().into_owned())
+}
+#[tauri::command(async)]
+fn update_cache_release(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("sync");
+    fuwa_core::release::fetch(&dir, fuwa_core::release::FetchMode::CacheThisVersion)?;
+    Ok(())
+}
+#[tauri::command]
+fn update_launch(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("sync");
+    fuwa_core::release::launch(&dir, std::path::Path::new(&path))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     fuwa_core::configure(fuwa_core::AppInfo {
@@ -351,6 +398,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Listen for paired devices (only once one is paired; see sync.rs). Phones too, for phone-to-phone sync.
         .setup(|app| {
+            // Local MCP, desktop only, after configure. Off until Settings turns it on. Listens on 127.0.0.1.
+            // The minisign release key does not exist yet, so install paths refuse until one is added.
+            #[cfg(desktop)]
+            fuwa_core::mcp::start();
             sync::start(app.handle());
             // Windows: the tray icon, and opening quietly there when started with Windows (pc.rs).
             #[cfg(windows)]
@@ -395,6 +446,24 @@ pub fn run() {
             sync::sync_finish,
             sync::sync_cancel,
             sync::sync_get_update,
+            sync::sync_revoke,
+            sync::sync_background,
+            sync::sync_set_background,
+            sync::sync_remember_direct,
+            sync::sync_pair_at,
+            sync::sync_away,
+            sync::sync_set_away,
+            sync::sync_away_collect,
+            sync::sync_away_publish,
+            sync::sync_consume_wake,
+            mcp_status,
+            mcp_set,
+            mcp_disable,
+            mcp_log,
+            sync_get_pc_update,
+            update_fetch_release,
+            update_cache_release,
+            update_launch,
             pc::pc_close_to_tray,
             pc::pc_autostart,
             pc::pc_set_autostart,
