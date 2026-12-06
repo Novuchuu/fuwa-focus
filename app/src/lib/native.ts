@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { cancel, isPermissionGranted, requestPermission, Schedule, sendNotification } from '@tauri-apps/plugin-notification';
 import { notificationFeedback } from '@tauri-apps/plugin-haptics';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+import type { SyncNote } from '@fuwa/core/syncCheck';
 
 export const inApp = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -903,6 +904,20 @@ export async function syncRevoke(id: string): Promise<'ok' | 'missing'> {
   }
 }
 
+/** Notes the background helper wrote. Empty outside the app, or when nothing has run yet. */
+export async function syncHistory(): Promise<SyncNote[]> {
+  if (!canSync()) return [];
+  try {
+    const list = await invoke<SyncNote[]>('sync_history');
+    if (!Array.isArray(list)) return [];
+    return list.filter(
+      (n) => n && typeof n.at === 'number' && typeof n.detail === 'string' && (n.kind === 'ok' || n.kind === 'fail' || n.kind === 'repair' || n.kind === 'mismatch')
+    );
+  } catch {
+    return [];
+  }
+}
+
 /** Background sync is off until this device turns it on. */
 export async function syncBackground(): Promise<boolean> {
   if (!canSync()) return false;
@@ -977,16 +992,6 @@ export async function syncAwayCollect(): Promise<{ id: string; data: string }[]>
 export async function syncAwayPublish(data: string): Promise<void> {
   if (!canSync()) return;
   await invoke('sync_away_publish', { data });
-}
-
-/** True once, if a background helper left a wake file. The file is deleted. */
-export async function syncConsumeWake(): Promise<boolean> {
-  if (!canSync()) return false;
-  try {
-    return (await invoke<boolean>('sync_consume_wake')) === true;
-  } catch {
-    return false;
-  }
 }
 
 /** Android: a background tick is waiting. False everywhere else. */

@@ -75,6 +75,10 @@ one address and nothing else:
 It sends no account, no device id, and no version in that address. The installer URL inside `latest.json` has to be
 `https://github.com/Novuchuu/fuwa-focus/releases/download/v<version>/fuwa-focus-<version>-setup.exe`. Anything else
 is refused. The file has to match a Tauri updater signature, including the version written into the signature.
+The installer is opened only after `SHA256SUMS.txt.minisig` on that release matches the checksum file and the
+installer matches the checksum. The public key is `app/src-tauri/release.pub`, compiled into the app. The same
+check is used when a paired phone sends the installer and when Settings downloads one release. The private key
+is not in this repository.
 GitHub may redirect the download to its own release-asset host (`release-assets.githubusercontent.com` or
 `objects.githubusercontent.com`). That redirect is how GitHub delivers a release file. The app does not use any
 other update server.

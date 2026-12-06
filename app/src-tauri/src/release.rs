@@ -3,8 +3,10 @@
 //! Nothing here runs unless the person turns the setting on and presses Check. The request goes to one
 //! address, `MANIFEST`, with no account, no device id, and no version in the link. The installer is
 //! downloaded only after its address is checked, and only if its Tauri updater signature matches the
-//! public key this copy was built with (`TAURI_SIGNING_PUBLIC_KEY`). A copy built without that key
-//! never contacts GitHub.
+//! public key this copy was built with (`TAURI_SIGNING_PUBLIC_KEY`). The installer is then fetched
+//! again through `fuwa_core::release`, which keeps it only when `SHA256SUMS.txt.minisig` matches
+//! the checksum file and the file matches that checksum. A copy built without the Tauri key never
+//! contacts GitHub. The minisign public key is `release.pub`, set at startup.
 
 use serde::Serialize;
 
@@ -88,6 +90,9 @@ async fn fetch(app: &tauri::AppHandle) -> Result<Option<tauri_plugin_updater::Up
     if !cfg!(windows) {
         return Err(not_windows());
     }
+    if !fuwa_core::release::pubkey_is_set() {
+        return Err("This copy has no release key, so it won't download an update.".into());
+    }
     let Some(key) = pubkey() else { return Err(no_key()) };
     let manifest: url::Url = MANIFEST
         .parse()
@@ -128,15 +133,45 @@ pub async fn check(app: tauri::AppHandle) -> Result<Option<ReleaseOffer>, String
     Ok(fetch(&app).await?.as_ref().map(offer_from).transpose()?)
 }
 
-/// Download the installer named by a fresh check, verify its signature, and hand it to Windows.
-/// On success the updater closes this app so the installer can replace it.
+#[cfg(desktop)]
+fn human_core_error(err: String) -> String {
+    let lower = err.to_ascii_lowercase();
+    if lower.contains("signature")
+        || lower.contains("key")
+        || lower.contains("checksum")
+        || lower.contains("sha256")
+        || lower.contains("minisign")
+    {
+        "The download's signature didn't match this app's update key. It was not installed.".into()
+    } else if lower.contains("newer") {
+        "You're already on the latest version.".into()
+    } else {
+        "Couldn't reach this app's GitHub releases. Check the connection and try again.".into()
+    }
+}
+
+/// Download the installer named by a fresh check. `latest.json` has to match the Tauri updater key,
+/// and `SHA256SUMS.txt.minisig` has to match the release key, before the installer is opened.
+/// On success this closes the app so the installer can replace it.
 #[cfg(desktop)]
 pub async fn install(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
     let Some(update) = fetch(&app).await? else {
         return Err("You're already on the latest version.".into());
     };
-    let _ = offer_from(&update)?;
-    update.download_and_install(|_, _| {}, || {}).await.map_err(human_update_error)
+    let offer = offer_from(&update)?;
+    let version = offer.version;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("sync");
+    let fetch_dir = dir.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        fuwa_core::release::fetch(&fetch_dir, fuwa_core::release::FetchMode::Install { version })
+    })
+    .await
+    .map_err(|_| "Couldn't reach this app's GitHub releases. Check the connection and try again.".to_string())?
+    .map_err(human_core_error)?;
+    fuwa_core::release::launch(&dir, &path).map_err(human_core_error)?;
+    app.exit(0);
+    Ok(())
 }
 
 #[cfg(not(desktop))]
@@ -198,6 +233,40 @@ mod tests {
         for url in no {
             assert!(!allowed_installer_url(url), "{url}");
         }
+    }
+
+    #[test]
+    fn a_checksum_signed_by_a_different_key_is_refused() {
+        let key = include_str!("../release.pub");
+        assert_eq!(
+            key,
+            "untrusted comment: minisign public key 3708C89C8B70D38D\nRWSN03CLnMgIN8rq+RsYDunRnAH0lh1MSnABtFNEhzHP6xBbLqarR0lw\n"
+        );
+        fuwa_core::release::clear_pubkey();
+        fuwa_core::release::set_pubkey(key).expect("release.pub");
+        let slug = fuwa_core::app().slug;
+        let version = "9.9.9";
+        let name = format!("{slug}-{version}-setup.exe");
+        let sums = format!("{}  {name}\n", "ab".repeat(32));
+        // A well-formed minisign blob whose key id is not release.pub.
+        let sig = "\
+untrusted comment: signature from minisign secret key
+RUQRERERERERESIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=
+trusted comment: timestamp:1\tfile:SHA256SUMS.txt
+MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMw==
+";
+        let root = std::env::temp_dir().join(format!("fuwa-focus-other-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let sync = root.join("sync");
+        std::fs::create_dir_all(&sync).unwrap();
+        let tmp = root.join("setup.part");
+        std::fs::write(&tmp, b"not-the-installer").unwrap();
+        let err = fuwa_core::release::accept_installer(&sync, version, &sums, sig, &tmp, fuwa_core::release::VersionRule::NewerThanThisApp)
+            .unwrap_err();
+        assert!(err.contains("different key"), "{err}");
+        assert!(!sync.join("releases").join(version).join(&name).exists());
+        fuwa_core::release::clear_pubkey();
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

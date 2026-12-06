@@ -3,6 +3,28 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [0.10.1] - 2026-12-06
+
+The first release since 0.7.1. It includes the sync, calendar, and update work from 0.8.0 through 0.10.0, plus a checked installer and the Windows background helper.
+
+### Added
+- **Updates are checked before they open.** A paired phone can hand this computer a Windows installer, Settings can download one release from GitHub, and Check for updates on Windows does the same. Each one is kept only when the checksum file's signature matches this app, and the installer matches that file. A file signed by some other key is refused. Nothing is installed until you ask, and it is not run silently.
+- **Background sync on Windows, still off until you turn it on.** The installer includes a small helper that syncs once with devices you already paired and then exits. There is no notification and no account. If the helper is missing, the app itself can do that one pass. Turning the switch off removes the startup entry. The Sync page lists what the helper did.
+- **Looking back.** Habits → All together → Looking back lists each habit and each program for the last 14 days, one day at a time.
+- **Open on a task.** A link can open Fuwa Focus with a task name already filled in. It stays on this device.
+- **Music on Android.** The strip can show the song that's playing and use play, pause, and skip. The app explains notification access first, reads only the current song, and hides the strip if you say no.
+- **Apps during focus on Android.** While the focus clock runs, Fuwa Focus can record the name of the app in front and for how long. Usage access is off unless you turn it on, it stays on the phone, and nothing is recorded if you say no.
+- **Sync that keeps both edits.** A habit renamed on one device and recolored on another both stick. Minutes, ticks, and petals still add. A large sync can be undone for a few minutes, and the last few syncs stay on this device. You can type a hotspot or USB address. A public address is refused. Unpair still forgets a device, and Lost stops another of your devices from introducing it again.
+- **Away from home.** An encrypted file in a folder you choose. It stays off until you turn it on. Nothing is uploaded.
+- **A local helper for other apps on this computer.** Settings can turn on a local MCP server. It listens only on this computer, it is read-only, and it stays off until you ask.
+
+### Changed
+- **Petals come only from focused minutes.** Starting a session, or opening the app, no longer adds extra petals. Petal totals you already have are left as they are.
+- The sync format is 5. A device still on 0.7.1 waits until it updates. A saved file from that version still opens here.
+
+### Notes
+- No signing key and no keystore are in this repository. The file here is the public half of the release key.
+
 ## [0.10.0] - 2026-12-06
 
 ### Added
@@ -271,6 +293,7 @@ First tagged release. Android (APK) and Windows (installer), plus a Nix flake fo
 - Release APKs are signed with the project's own release key (earlier test builds used a debug key, so a phone with a
   test build installed must uninstall it once before installing this one; make a backup in Settings first).
 
+[0.10.1]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.10.1
 [0.10.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.9.0
 [0.8.0]: https://github.com/Novuchuu/fuwa-focus/releases/tag/v0.8.0

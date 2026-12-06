@@ -16,6 +16,33 @@ mod sync;
 /// does not send `compat`, so sync waits until that device updates. Counts stay additive.
 pub const SYNC_FORMAT: u64 = 5;
 
+/// Identifier `app.fuwafocus`, sync TCP 47321, discovery 47322. The helper bin copies these.
+const APP_INFO: fuwa_core::AppInfo = fuwa_core::AppInfo {
+    scheme: "fuwafocus",
+    slug: "fuwa-focus",
+    version: env!("CARGO_PKG_VERSION"),
+    format: SYNC_FORMAT,
+    tcp_port: 47321,
+    discovery_port: 47322,
+};
+
+/// The page's list keys (`src/lib/sync.ts`).
+const SYNC_LISTS: &[&str] = &["habits", "sessions", "notes", "tasks", "timers", "trash"];
+
+fn syncd_data_dir() -> Option<std::path::PathBuf> {
+    fuwa_core::syncd::app_data_dir("app.fuwafocus")
+}
+
+/// One quiet sync, then exit. No window. `--fuwa-background` calls this before any window exists.
+pub fn background_sync() -> i32 {
+    fuwa_core::configure(APP_INFO);
+    fuwa_core::syncd::run(fuwa_core::syncd::SyncdConfig {
+        app_id: APP_INFO.slug,
+        data_dir_resolver: syncd_data_dir,
+        lists: SYNC_LISTS,
+    })
+}
+
 /// The app's saved data, read once at start. None on a first start.
 #[tauri::command(async)]
 fn load_state(app: tauri::AppHandle) -> Result<Option<String>, String> {
@@ -351,6 +378,16 @@ fn update_cache_release(app: tauri::AppHandle) -> Result<(), String> {
     fuwa_core::release::fetch(&dir, fuwa_core::release::FetchMode::CacheThisVersion)?;
     Ok(())
 }
+/// Notes the background helper wrote (`sync/history.json`). The Sync page shows them with its own.
+#[tauri::command]
+fn sync_history(app: tauri::AppHandle) -> Vec<fuwa_core::syncd::Note> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| fuwa_core::syncd::read_history(&dir.join("sync")))
+        .unwrap_or_default()
+}
+
 #[tauri::command]
 fn update_launch(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("sync");
@@ -359,14 +396,9 @@ fn update_launch(app: tauri::AppHandle, path: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    fuwa_core::configure(fuwa_core::AppInfo {
-        scheme: "fuwafocus",
-        slug: "fuwa-focus",
-        version: env!("CARGO_PKG_VERSION"),
-        format: SYNC_FORMAT,
-        tcp_port: 47321,
-        discovery_port: 47322,
-    });
+    fuwa_core::configure(APP_INFO);
+    // Public half only (`release.pub`). Before any path that can download or open an installer.
+    fuwa_core::release::set_pubkey(include_str!("../release.pub")).expect("release.pub");
     // The project folder is only on the PC that has the source. A phone's copy was built on Windows, so the
     // baked-in path uses `\`, which is not a folder separator here. Expecting a parent used to abort before
     // the window opened. The reason is printed and updating from source stays off.
@@ -399,7 +431,6 @@ pub fn run() {
         // Listen for paired devices (only once one is paired; see sync.rs). Phones too, for phone-to-phone sync.
         .setup(|app| {
             // Local MCP, desktop only, after configure. Off until Settings turns it on. Listens on 127.0.0.1.
-            // The minisign release key does not exist yet, so install paths refuse until one is added.
             #[cfg(desktop)]
             fuwa_core::mcp::start();
             sync::start(app.handle());
@@ -455,7 +486,7 @@ pub fn run() {
             sync::sync_set_away,
             sync::sync_away_collect,
             sync::sync_away_publish,
-            sync::sync_consume_wake,
+            sync_history,
             mcp_status,
             mcp_set,
             mcp_disable,
@@ -496,4 +527,28 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod identity {
+    use super::{APP_INFO, SYNC_FORMAT, SYNC_LISTS};
+
+    #[test]
+    fn the_helper_uses_this_apps_id_ports_and_lists() {
+        assert_eq!(APP_INFO.scheme, "fuwafocus");
+        assert_eq!(APP_INFO.slug, "fuwa-focus");
+        assert_eq!(APP_INFO.tcp_port, 47321);
+        assert_eq!(APP_INFO.discovery_port, 47322);
+        assert_eq!(APP_INFO.format, SYNC_FORMAT);
+        let src = include_str!("bin/fuwa-syncd.rs");
+        assert!(src.contains("app.fuwafocus"));
+        assert!(src.contains(&format!("format: {SYNC_FORMAT}")));
+        assert!(src.contains("47321"));
+        assert!(src.contains("47322"));
+        assert!(src.contains("fuwafocus"));
+        assert!(src.contains("fuwa-focus"));
+        for key in SYNC_LISTS {
+            assert!(src.contains(&format!("\"{key}\"")), "{key}");
+        }
+    }
 }

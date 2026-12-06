@@ -189,9 +189,8 @@ pub fn start(app: &AppHandle) {
     if shared_root().is_some_and(|root| fuwa_core::share::background_enabled(&root)) {
         let _ = android_background(true);
     }
-    #[cfg(windows)]
     if let Some(root) = shared_root() {
-        register_syncd(&root);
+        apply_startup(&root);
     }
     let Ok(dir) = sync_dir(app) else { return };
     if !p2p::peers(&dir).is_empty() {
@@ -382,8 +381,7 @@ pub fn sync_set_background(on: bool) -> Result<(), String> {
         return Err("No home folder for background sync.".into());
     };
     fuwa_core::share::set_background(&root, on)?;
-    #[cfg(windows)]
-    register_syncd(&root);
+    apply_startup(&root);
     #[cfg(target_os = "android")]
     android_background(on)?;
     Ok(())
@@ -451,18 +449,6 @@ pub fn sync_away_publish(app: AppHandle, data: String) -> Result<(), String> {
     fuwa_core::away::publish(&dir, &id, data.as_bytes())
 }
 
-/// True when a background helper left `pairing/inbox/wake`. The file is deleted here, then the page syncs.
-#[tauri::command]
-pub fn sync_consume_wake() -> bool {
-    let Some(root) = shared_root() else { return false };
-    let wake = root.join("pairing").join("inbox").join("wake");
-    if wake.is_file() {
-        let _ = std::fs::remove_file(&wake);
-        return true;
-    }
-    false
-}
-
 /// Ask Android to schedule or cancel the inexact Wi-Fi alarm. No notification.
 #[cfg(target_os = "android")]
 fn android_background(on: bool) -> Result<(), String> {
@@ -480,24 +466,29 @@ fn android_background(on: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Register fuwa-syncd with Windows only while background sync is on. The helper does not merge.
-#[cfg(windows)]
-fn register_syncd(root: &std::path::Path) {
-    let Ok(exe) = std::env::current_exe() else { return };
-    let Some(syncd) = exe.parent().map(|d| d.join("fuwa-syncd.exe")) else {
-        return;
-    };
-    let line = fuwa_core::share::windows_startup_line(root, &syncd);
-    const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-    const NAME: &str = "Fuwa Sync";
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    use std::os::windows::process::CommandExt;
-    let mut cmd = std::process::Command::new("reg.exe");
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    if line.is_empty() {
-        cmd.args(["delete", RUN_KEY, "/v", NAME, "/f"]);
-    } else {
-        cmd.args(["add", RUN_KEY, "/v", NAME, "/t", "REG_SZ", "/d", &line, "/f"]);
+/// Point Windows startup at fuwa-syncd, or at this exe with `--fuwa-background` when the helper is missing.
+/// Removes the entry when background sync is off. Also drops the older "Fuwa Sync" value.
+fn apply_startup(root: &std::path::Path) {
+    #[cfg(windows)]
+    clear_legacy_startup();
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = fuwa_core::syncd::apply_windows_startup(root, &exe, fuwa_core::app().slug);
     }
-    let _ = cmd.output();
+}
+
+/// The previous helper registered one shared name. The new value is `fuwa-syncd-<slug>`.
+#[cfg(windows)]
+fn clear_legacy_startup() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let _ = std::process::Command::new("reg.exe")
+        .args([
+            "delete",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+            "/v",
+            "Fuwa Sync",
+            "/f",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
 }
