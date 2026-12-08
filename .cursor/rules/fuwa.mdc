@@ -1,0 +1,11 @@
+---
+alwaysApply: true
+---
+- Read `AGENTS.md` at the repo root before exploring or changing code.
+- Fuwa Focus is local-first: no telemetry, cloud services, sign-in accounts, or unsolicited network calls.
+- Never commit, print, or generate signing material (Android keystore, updater `.key`, passwords); do not create a new release keystore.
+- Before opening a PR, run from `app/`: `npm run verify`, and when touching Rust or Tauri packaging also `npm run build:syncd` and `cargo check` in `app/src-tauri/` (matches CI).
+- Keep diffs small and scoped; match existing naming and patterns in the files you edit.
+- Sibling checkouts matter: `../fuwa-core` for `@fuwa/core` and the Rust crate; `../fuwa-dev` for release/bump scripts invoked from this repo's wrappers.
+- New UI must use `app/src/app.css` theme tokens, own component class names, and pass layout at 412px width.
+- Update `AGENTS.md` when commands, directory layout, CI, or release steps change.
