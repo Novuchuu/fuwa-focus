@@ -9,6 +9,11 @@ default-run = "fuwa-focus"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[features]
+# Windows release builds keep the Tauri updater; Nix builds pass --no-default-features.
+default = ["self-update"]
+self-update = ["dep:tauri-plugin-updater"]
+
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
@@ -73,5 +78,5 @@ path = "src/bin/fuwa-syncd.rs"
 # Windows updates from GitHub Releases use the Tauri updater (signature check). Android does not.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-tauri-plugin-updater = "2"
+tauri-plugin-updater = { version = "2", optional = true }
 url = "2"

@@ -1,16 +1,17 @@
-# Fuwa Focus for Linux (NixOS), built from this repository's source.
-# Used by ../flake.nix; `nix build` in the repository root builds it.
+# Fuwa Focus for Linux (NixOS). Builds from this repo's `app/` tree with fuwa-core as a sibling checkout.
 {
   lib,
+  stdenv,
   rustPlatform,
   cargo-tauri,
   nodejs,
   importNpmLock,
   pkg-config,
   wrapGAppsHook3,
-  glib-networking,
   openssl,
-  webkitgtk_4_1,
+  fuwaCore,
+  fuwaSyncd,
+  tauriLinuxDeps,
   gst_all_1,
 }:
 
@@ -21,7 +22,6 @@ rustPlatform.buildRustPackage (finalAttrs: {
   pname = "fuwa-focus";
   version = (lib.importJSON (app + "/package.json")).version;
 
-  # Only what the desktop build needs: no art sources, prototypes or the Android project.
   src = lib.fileset.toSource {
     root = app;
     fileset = lib.fileset.difference app (
@@ -39,41 +39,58 @@ rustPlatform.buildRustPackage (finalAttrs: {
     );
   };
 
-  # Every Rust crate is pinned by Cargo.lock and every npm package by package-lock.json (with its integrity
-  # hash), so no extra hashes have to be kept up to date here.
   cargoLock.lockFile = app + "/src-tauri/Cargo.lock";
   npmDeps = importNpmLock { npmRoot = finalAttrs.src; };
 
   cargoRoot = "src-tauri";
   buildAndTestSubdir = finalAttrs.cargoRoot;
 
+  # Nix manages updates; omit the Tauri self-updater (Windows release builds keep default features).
+  cargoBuildNoDefaultFeatures = true;
+
   nativeBuildInputs = [
-    cargo-tauri.hook # runs `cargo tauri build`, which first runs `npm run build` for the interface
+    cargo-tauri.hook
     nodejs
     importNpmLock.npmConfigHook
     pkg-config
     wrapGAppsHook3
   ];
 
-  buildInputs = [
-    glib-networking # HTTPS inside the web view
-    openssl
-    webkitgtk_4_1
-    # Sound (chimes, background sounds, voice notes) and video in notes play through GStreamer.
-    gst_all_1.gstreamer
-    gst_all_1.gst-plugins-base
-    gst_all_1.gst-plugins-good
-    gst_all_1.gst-plugins-bad
-    gst_all_1.gst-libav
-  ];
+  buildInputs =
+    tauriLinuxDeps
+    ++ [
+      gst_all_1.gstreamer
+      gst_all_1.gst-plugins-base
+      gst_all_1.gst-plugins-good
+      gst_all_1.gst-plugins-bad
+      gst_all_1.gst-libav
+    ];
 
-  # WebKitGTK's DMA-BUF renderer shows a blank window on many NVIDIA setups. Off by default; run with
-  # WEBKIT_DISABLE_DMABUF_RENDERER=0 to turn it back on.
+  # `path = "../../../fuwa-core/rust"` and `@fuwa/core` → `../../fuwa-core/src` need a real sibling tree.
+  postUnpack = ''
+    layout="$TMPDIR/fuwa-layout"
+    mkdir -p "$layout/fuwa-focus"
+    mv source "$layout/fuwa-focus/app"
+    cp -r ${fuwaCore} "$layout/fuwa-core"
+    sourceRoot="$layout/fuwa-focus/app"
+    cd "$sourceRoot"
+  '';
+
+  preBuild = ''
+    runHook preBuildSyncd
+  '';
+
+  preBuildSyncd = ''
+    host="$(rustc -vV | sed -n 's/^host: //p')"
+    mkdir -p src-tauri/binaries
+    install -m755 ${fuwaSyncd}/bin/fuwa-syncd "src-tauri/binaries/fuwa-syncd-$host"
+  '';
+
+  # WebKitGTK DMA-BUF + NVIDIA hybrids: blank window unless disabled (also see tauri hook's __NV_DISABLE_EXPLICIT_SYNC).
   preFixup = ''
     gappsWrapperArgs+=(--set-default WEBKIT_DISABLE_DMABUF_RENDERER 1)
   '';
 
-  # The Rust tests open local network sockets for the sync tests; they run on the development PC instead.
   doCheck = false;
 
   meta = {

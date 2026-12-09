@@ -89,3 +89,26 @@ Never commit or log **Android keystores**, **keystore passwords**, **Tauri updat
 - **No second dev server** on 1420; verification harness uses a temp data dir, not the real app data folder.
 
 When npm scripts, CI steps, sibling-repo layout, or release flow change, **update this file** in the same PR.
+
+## Nix / Linux
+
+Root **`flake.nix`** builds the Linux desktop app for NixOS (`x86_64-linux`, and `aarch64-linux` with the same attribute names on AArch64 hosts). It pins **`fuwa-core`** as a flake input (`github:Novuchuu/fuwa-core` — private; use `nix.settings.access-tokens = "github.com=<token>"` in a root-only config file, or `git+ssh://git@github.com/Novuchuu/fuwa-core`). The build lays out `${fuwa-core.lib.flakeSource}` as sibling **`../fuwa-core`**, stages **`fuwa-core.packages.<system>.fuwa-syncd`** for Tauri `externalBin`, and reuses **`fuwa-core.lib.tauriLinuxDeps`**. Nix builds pass **`--no-default-features`** (no Tauri self-updater). The wrapper sets **`WEBKIT_DISABLE_DMABUF_RENDERER=1`** (NVIDIA/Wayland blank-window fix; the Tauri hook also sets **`__NV_DISABLE_EXPLICIT_SYNC=1`**).
+
+| Output | Attribute |
+|--------|-----------|
+| Package | `packages.<system>.fuwa-focus` (`default`) |
+| App | `apps.<system>.default` |
+| Dev shell | `devShells.<system>.default` |
+| Overlay | `overlays.default` → `pkgs.fuwa-focus` |
+| NixOS module | `nixosModules.default` → `programs.fuwa-focus.enable` (optional `openFirewall`, `autostart`) |
+| Home Manager | `homeManagerModules.default` → `programs.fuwa-focus.enable` (optional `autostart`) |
+
+```bash
+nix flake check
+nix build .#fuwa-focus
+nix run .#                    # or: nix run github:Novuchuu/fuwa-focus
+```
+
+In a system flake: add the input, `nixpkgs.overlays = [ inputs.fuwa-focus.overlays.default ];`, and `modules = [ inputs.fuwa-focus.nixosModules.default { programs.fuwa-focus.enable = true; } ];`. More detail: **`NIXOS.md`**.
+
+**Checks vs local dev:** `npm run verify` in `app/` still gates UI changes; `nix build` is the Linux desktop gate. Sibling **`../fuwa-core`** remains required for non-Nix `cargo` / `npm` workflows.

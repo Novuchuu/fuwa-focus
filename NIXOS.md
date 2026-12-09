@@ -7,7 +7,16 @@ The first build compiles the app (several minutes); after that only changes are 
 
 ## 1. Get the source
 
-The repository is private, so clone it with your GitHub login (`gh` is already in your system packages):
+Both **fuwa-focus** and **fuwa-core** are private GitHub repos. Clone with SSH or `gh`, or let Nix fetch them.
+
+**Nix fetch (recommended on NixOS):** in `/etc/nix/nix.conf` or `~/.config/nix/nix.conf`:
+
+    experimental-features = nix-command flakes
+    access-tokens = github.com=<fine-grained PAT with Contents read on fuwa-focus and fuwa-core>
+
+Alternatively use `git+ssh://git@github.com/Novuchuu/fuwa-focus` (and the same for fuwa-core if you compose flakes manually).
+
+**Clone for `path:` inputs:**
 
     gh auth login                                   # once, if you haven't
     gh repo clone Novuchuu/fuwa-focus ~/fuwa-focus
@@ -26,7 +35,7 @@ In `nix-config/flake.nix`, add the input and the module:
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
     fuwa-focus = {
-      url = "path:/home/novuchuu/fuwa-focus";
+      url = "path:/home/novuchuu/fuwa-focus"; # or github:Novuchuu/fuwa-focus
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -36,6 +45,7 @@ In `nix-config/flake.nix`, add the input and the module:
       system = "x86_64-linux";
       modules = [
         ./configuration.nix
+        { nixpkgs.overlays = [ inputs.fuwa-focus.overlays.default ]; }
         inputs.fuwa-focus.nixosModules.default
         { programs.fuwa-focus.enable = true; }
       ];
@@ -66,7 +76,8 @@ yourself: TCP 47321 and UDP 47322 in `networking.firewall`.
 
 ## If the window is blank
 
-The package turns off WebKitGTK's DMA-BUF renderer by default, which fixes the blank window many NVIDIA cards get.
+The package sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` (DMA-BUF blank window on many NVIDIA + Wayland setups) and the
+Tauri wrapper sets `__NV_DISABLE_EXPLICIT_SYNC=1`.
 If you still see nothing, try `WEBKIT_DISABLE_COMPOSITING_MODE=1 fuwa-focus`. If it works, add that to the
 module's package with an override, or tell whoever maintains this repo.
 

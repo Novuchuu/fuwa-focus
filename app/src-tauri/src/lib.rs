@@ -314,7 +314,9 @@ fn open_backups(app: tauri::AppHandle) -> bool {
     let _ = std::fs::create_dir_all(&dir);
     #[cfg(windows)]
     let opened = std::process::Command::new("explorer.exe").arg(&dir).spawn().is_ok();
-    #[cfg(not(windows))]
+    #[cfg(all(unix, not(target_os = "android")))]
+    let opened = std::process::Command::new("xdg-open").arg(&dir).spawn().is_ok();
+    #[cfg(not(any(windows, all(unix, not(target_os = "android")))))]
     let opened = false;
     opened
 }
@@ -418,7 +420,8 @@ pub fn run() {
         }
     }));
     // Windows: signed updates from this repo's GitHub releases. The page only calls it when asked (release.rs).
-    #[cfg(desktop)]
+    // Nix builds disable this with `--no-default-features` (no `self-update`).
+    #[cfg(all(desktop, feature = "self-update"))]
     let builder = builder.plugin(release::plugin());
     // The phone's own haptics, for the buzz when a session ends.
     #[cfg(mobile)]
@@ -438,15 +441,18 @@ pub fn run() {
             #[cfg(windows)]
             {
                 let _ = pc::tray(app);
-                // Register fuwa-focus:// for this user, including when Focus is already installed.
-                use tauri_plugin_deep_link::DeepLinkExt;
-                if let Err(e) = app.deep_link().register_all() {
-                    eprintln!("Fuwa Focus: fuwa-focus:// was not registered: {e}");
-                }
                 if std::env::args().any(|a| a == pc::HIDDEN_ARG) {
                     if let Some(w) = app.get_webview_window("main") {
                         let _ = w.hide();
                     }
+                }
+            }
+            // Register fuwa-focus:// for this user (desktop; includes when Focus is already installed).
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                if let Err(e) = app.deep_link().register_all() {
+                    eprintln!("Fuwa Focus: fuwa-focus:// was not registered: {e}");
                 }
             }
             Ok(())
