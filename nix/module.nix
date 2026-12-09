@@ -16,9 +16,12 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ./package.nix { };
-      defaultText = lib.literalExpression "pkgs.callPackage ./package.nix { }";
-      description = "The Fuwa Focus package to install.";
+      default = pkgs.fuwa-focus;
+      defaultText = lib.literalExpression "pkgs.fuwa-focus";
+      description = ''
+        The Fuwa Focus package to install. Apply `inputs.fuwa-focus.overlays.default` to nixpkgs, or set this
+        to `inputs.fuwa-focus.packages.${pkgs.system}.fuwa-focus`.
+      '';
     };
 
     openFirewall = lib.mkOption {
@@ -29,6 +32,12 @@ in
         phone can sync over Wi-Fi. The app refuses connections from outside the local network either way.
       '';
     };
+
+    autostart = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Start Fuwa Focus when a user logs into a graphical session.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -36,6 +45,16 @@ in
     networking.firewall = lib.mkIf cfg.openFirewall {
       allowedTCPPorts = [ 47321 ];
       allowedUDPPorts = [ 47322 ];
+    };
+
+    systemd.user.services.fuwa-focus-autostart = lib.mkIf cfg.autostart {
+      description = "Fuwa Focus";
+      wantedBy = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+      serviceConfig = {
+        ExecStart = lib.getExe cfg.package;
+        Restart = "on-failure";
+      };
     };
   };
 }

@@ -4,7 +4,11 @@ A focus timer and habit tracker with a companion who reacts to your sessions.
 One codebase (`app/`) builds the Windows desktop app and the Android app.
 
 Ready-made builds (APK and Windows installer) are on the repository's **Releases** page; `CHANGELOG.md` lists what
-changed. `RELEASING.md` explains how to make a new release. On NixOS, install it from this flake: see `NIXOS.md`.
+changed. `RELEASING.md` explains how to make a new release.
+
+**Linux / NixOS:** root `flake.nix` builds the desktop app (`nix build .#fuwa-focus`, `nix run .`). It pulls private
+**fuwa-core** as a flake input — set `access-tokens = github.com=<token>` in Nix config or use SSH flake URLs. See
+`NIXOS.md` and the **Nix / Linux** section in `AGENTS.md`.
 
 ## Install it on this PC
 

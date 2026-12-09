@@ -73,7 +73,7 @@ fn not_windows() -> String {
     "GitHub updates are only in the Windows app.".into()
 }
 
-#[cfg(desktop)]
+#[cfg(all(desktop, feature = "self-update"))]
 fn human_update_error(err: tauri_plugin_updater::Error) -> String {
     let lower = err.to_string().to_ascii_lowercase();
     if lower.contains("signature") || lower.contains("signed") || lower.contains("public key") || lower.contains("pubkey") {
@@ -83,7 +83,7 @@ fn human_update_error(err: tauri_plugin_updater::Error) -> String {
     }
 }
 
-#[cfg(desktop)]
+#[cfg(all(desktop, feature = "self-update"))]
 async fn fetch(app: &tauri::AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
     use tauri_plugin_updater::UpdaterExt;
 
@@ -115,7 +115,7 @@ async fn fetch(app: &tauri::AppHandle) -> Result<Option<tauri_plugin_updater::Up
     Ok(update)
 }
 
-#[cfg(desktop)]
+#[cfg(all(desktop, feature = "self-update"))]
 fn offer_from(update: &tauri_plugin_updater::Update) -> Result<ReleaseOffer, String> {
     let version = update.version.trim();
     if !version_token(version) {
@@ -128,12 +128,17 @@ fn offer_from(update: &tauri_plugin_updater::Update) -> Result<ReleaseOffer, Str
 }
 
 /// Look at the latest release. `Ok(None)` means this copy is already current. Does not download the installer.
-#[cfg(desktop)]
+#[cfg(all(desktop, feature = "self-update"))]
 pub async fn check(app: tauri::AppHandle) -> Result<Option<ReleaseOffer>, String> {
     Ok(fetch(&app).await?.as_ref().map(offer_from).transpose()?)
 }
 
-#[cfg(desktop)]
+#[cfg(all(desktop, not(feature = "self-update")))]
+pub async fn check(_app: tauri::AppHandle) -> Result<Option<ReleaseOffer>, String> {
+    Err(not_windows())
+}
+
+#[cfg(all(desktop, feature = "self-update"))]
 fn human_core_error(err: String) -> String {
     let lower = err.to_ascii_lowercase();
     if lower.contains("signature")
@@ -153,7 +158,7 @@ fn human_core_error(err: String) -> String {
 /// Download the installer named by a fresh check. `latest.json` has to match the Tauri updater key,
 /// and `SHA256SUMS.txt.minisig` has to match the release key, before the installer is opened.
 /// On success this closes the app so the installer can replace it.
-#[cfg(desktop)]
+#[cfg(all(desktop, feature = "self-update"))]
 pub async fn install(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     let Some(update) = fetch(&app).await? else {
@@ -174,6 +179,11 @@ pub async fn install(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(all(desktop, not(feature = "self-update")))]
+pub async fn install(_app: tauri::AppHandle) -> Result<(), String> {
+    Err(not_windows())
+}
+
 #[cfg(not(desktop))]
 pub async fn check(_app: tauri::AppHandle) -> Result<Option<ReleaseOffer>, String> {
     Err(not_windows())
@@ -184,7 +194,7 @@ pub async fn install(_app: tauri::AppHandle) -> Result<(), String> {
     Err(not_windows())
 }
 
-#[cfg(desktop)]
+#[cfg(all(desktop, feature = "self-update"))]
 pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config> {
     let mut plugin = tauri_plugin_updater::Builder::new();
     if let Some(key) = pubkey() {

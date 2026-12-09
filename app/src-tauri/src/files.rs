@@ -58,7 +58,11 @@ pub fn show_last() -> bool {
     {
         std::process::Command::new("explorer.exe").arg("/select,").arg(&path).spawn().is_ok()
     }
-    #[cfg(not(windows))]
+    #[cfg(all(unix, not(target_os = "android")))]
+    {
+        std::process::Command::new("xdg-open").arg(&path).spawn().is_ok()
+    }
+    #[cfg(not(any(windows, all(unix, not(target_os = "android")))))]
     {
         let _ = path;
         false
