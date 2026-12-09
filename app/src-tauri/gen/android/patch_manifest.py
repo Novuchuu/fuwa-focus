@@ -7,6 +7,7 @@ Updates app/src-tauri/gen/android/app/src/main/AndroidManifest.xml for this roun
    (POST_PROMOTED_NOTIFICATIONS; not a pop-up, nothing for the person to approve).
 3. Send to Anki (FileBridge.kt): a <queries> entry so the app may see whether AnkiDroid is installed.
 4. Pairing with the PC (PairLinks.kt): the phone's camera opens fuwafocus://pair links from the PC's QR code.
+5. Task deep link (fuwa-focus://start): owned by tauri.conf.json; drop duplicate intent-filters if a rebuild added another.
 """
 import re
 import sys
@@ -65,6 +66,23 @@ if 'android:scheme="fuwafocus"' not in s:
         '''
     s = s[:end] + link + s[end:]
     changed.append('pairing link')
+
+# 5. fuwa-focus://start — single source is plugins.deep-link in tauri.conf.json
+_START = re.compile(
+    r'(?:\s*<!--[^\n>]*fuwa-focus://start[^\n>]*-->\s*)?'
+    r'<intent-filter>\s*'
+    r'<action android:name="android.intent.action.VIEW"\s*/>\s*'
+    r'<category android:name="android.intent.category.DEFAULT"\s*/>\s*'
+    r'<category android:name="android.intent.category.BROWSABLE"\s*/>\s*'
+    r'<data android:scheme="fuwa-focus"\s+android:host="start"\s*/>\s*'
+    r'</intent-filter>',
+    re.S,
+)
+start_hits = list(_START.finditer(s))
+if len(start_hits) > 1:
+    for m in reversed(start_hits[1:]):
+        s = s[: m.start()] + s[m.end() :]
+    changed.append('deduped fuwa-focus://start')
 
 open(p, 'w', encoding='utf-8').write(s)
 print('changed: ' + (', '.join(changed) if changed else 'nothing (already done)'))

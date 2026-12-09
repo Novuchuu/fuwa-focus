@@ -11,6 +11,14 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.10.2',
+    items: [
+      { icon: '🤫', title: 'Background sync stays open', text: 'On Android, turning on background sync no longer closes the app. If something blocks it, you see a short note and sync stays off.' },
+      { icon: '↓', title: 'Smarter update notices', text: 'Version banners only compare other Fuwa Focus devices, not every Fuwa app on your network.' },
+      { icon: '🔗', title: 'One entry per device', text: 'The Sync page no longer lists the same paired phone twice after you pair again.' }
+    ]
+  },
+  {
     v: '0.10.1',
     items: [
       { icon: '✿', title: 'Petals from focus', text: 'Petals come only from minutes you focus. The petals you already have stay.' },

@@ -719,6 +719,8 @@ export interface SyncPeer {
   via?: string;
   /** The paired phone has this version's Windows installer saved. */
   setup?: boolean;
+  /** Fuwa app slug (e.g. fuwa-focus); version notices only compare matching peers. */
+  app_id?: string;
 }
 /** What the PC shows while pairing: the QR code picture (SVG), the 6 digits and how long they work. */
 export interface PairOffer {
@@ -746,19 +748,25 @@ export async function syncPeers(): Promise<SyncPeer[]> {
       best_by: String(p.best_by ?? '').slice(0, 40),
       kind: p.kind === 'phone' || p.kind === 'pc' ? p.kind : '',
       via: String(p.via ?? '').slice(0, 40),
-      setup: p.setup === true
+      setup: p.setup === true,
+      app_id: /^[a-z][a-z0-9-]{0,31}$/.test(String(p.app_id ?? '')) ? String(p.app_id) : ''
     }));
   } catch {
     return [];
   }
 }
 
-/** This device's app version and synced-data format (null outside the app). */
-export async function syncMe(): Promise<{ version: string; format: number } | null> {
+/** This device's app version, synced-data format, and app slug (null outside the app). */
+export async function syncMe(): Promise<{ version: string; format: number; app_id?: string } | null> {
   if (!canSync()) return null;
   try {
-    const m = await invoke<{ version: string; format: number }>('sync_me');
-    return { version: String(m.version), format: Number(m.format) || 1 };
+    const m = await invoke<{ version: string; format: number; app_id?: string }>('sync_me');
+    const app_id = /^[a-z][a-z0-9-]{0,31}$/.test(String(m.app_id ?? '')) ? String(m.app_id) : '';
+    return {
+      version: String(m.version),
+      format: Number(m.format) || 1,
+      ...(app_id ? { app_id } : {})
+    };
   } catch {
     return null;
   }
@@ -928,14 +936,9 @@ export async function syncBackground(): Promise<boolean> {
   }
 }
 
-export async function syncSetBackground(on: boolean): Promise<'ok' | 'missing'> {
-  if (!canSync()) return 'missing';
-  try {
-    await invoke('sync_set_background', { on });
-    return 'ok';
-  } catch {
-    return 'missing';
-  }
+export async function syncSetBackground(on: boolean): Promise<void> {
+  if (!canSync()) throw new Error('Background sync is only available in the app.');
+  await invoke('sync_set_background', { on });
 }
 
 /** Remember a hotspot or USB address. A public address is refused. */

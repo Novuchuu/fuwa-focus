@@ -80,7 +80,7 @@ export const sync = $state({
   /** Devices whose first sync is waiting for the person (it isn't done quietly in the background). */
   waiting: [] as string[],
   /** This device's app version and data format. */
-  me: { version: '', format: 1 },
+  me: { version: '', format: 1, app_id: 'fuwa-focus' },
   /** What the last sync brought to this device, and from which device (for the line that drops down from the top). */
   came: null as null | { from: string; text: string; at: number },
   /** Phone: "Update from the PC" under way or just done. PC: an installer from the phone or from GitHub. */
@@ -96,56 +96,26 @@ export const sync = $state({
   backgroundNote: ''
 });
 
-/** "0.10.2" > "0.9.0". Compares the dotted numbers; anything else counts as 0. */
-export function newerVersion(a: string, b: string): boolean {
-  const pa = a.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  const pb = b.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
-  }
-  return false;
+import {
+  newerVersion,
+  versionState as coreVersionState,
+  newestElsewhere as coreNewestElsewhere,
+  olderElsewhere as coreOlderElsewhere,
+  phoneUpdate
+} from '@fuwa/core/versions';
+
+export { newerVersion, phoneUpdate };
+
+export function versionState(p: SyncPeer, me = sync.me) {
+  return coreVersionState(p, me);
 }
 
-/**
- * How another device's version stands against this one's. 'update-me': it has a newer data format, so this
- * device must update to sync. 'update-them': it has an older format and must update. 'newer': same format, a
- * newer app it can hand over (phone, from a PC that has it). '' when nothing needs saying.
- */
-export function versionState(p: SyncPeer, me = sync.me): 'update-me' | 'update-them' | 'newer' | '' {
-  if (!p.format || !p.version) return '';
-  if (p.format > me.format) return 'update-me';
-  if (p.format < me.format) return 'update-them';
-  if (p.apk && me.version && newerVersion(p.version, me.version)) return 'newer';
-  return '';
+export function newestElsewhere(peers = sync.peers, me = sync.me) {
+  return coreNewestElsewhere(peers, me);
 }
 
-/**
- * The newest Fuwa Focus on any paired device (or one a paired device heard of), when it's newer than this one:
- * which version, which device has it, and the paired PC that can send it to this phone (when there is one).
- * `must`: this device can't sync with it until it updates.
- */
-export function newestElsewhere(peers = sync.peers, me = sync.me): { version: string; by: string; from: SyncPeer | null; must: boolean } | null {
-  if (!me.version) return null;
-  let best: { version: string; by: string; from: SyncPeer | null; must: boolean } | null = null;
-  for (const p of peers) {
-    const seen: [string, string][] = [[p.version, p.name]];
-    if (p.best_v) seen.push([p.best_v, p.best_by || p.name]);
-    for (const [v, by] of seen) {
-      if (!v || !newerVersion(v, me.version)) continue;
-      if (!best || newerVersion(v, best.version)) best = { version: v, by, from: null, must: false };
-    }
-  }
-  if (!best) return null;
-  const b = best;
-  b.from = peers.find((p) => p.apk && p.version === b.version) ?? null;
-  b.must = peers.some((p) => versionState(p, me) === 'update-me');
-  return b;
-}
-
-/** A paired device with an older Fuwa Focus than this one (the oldest), or null. */
-export function olderElsewhere(peers = sync.peers, me = sync.me): SyncPeer | null {
-  if (!me.version) return null;
-  return peers.filter((p) => p.version && newerVersion(me.version, p.version)).sort((a, b) => (newerVersion(a.version, b.version) ? 1 : -1))[0] ?? null;
+export function olderElsewhere(peers = sync.peers, me = sync.me) {
+  return coreOlderElsewhere(peers, me);
 }
 
 export interface CombineRow {
@@ -179,8 +149,10 @@ let meLoaded = false;
 export async function refreshPeers(): Promise<void> {
   if (!meLoaded) {
     const m = await syncMe();
-    if (m) sync.me = m;
+    if (m) sync.me = { ...m, app_id: m.app_id || 'fuwa-focus' };
     meLoaded = !!m;
+  } else if (!sync.me.app_id) {
+    sync.me = { ...sync.me, app_id: 'fuwa-focus' };
   }
   sync.peers = await syncPeers();
   /* PC: the tray menu's line about the phone. */
@@ -359,10 +331,11 @@ export async function loadBackground(): Promise<void> {
 }
 
 export async function setBackground(on: boolean): Promise<void> {
-  const result = await syncSetBackground(on);
-  if (result === 'missing') {
+  try {
+    await syncSetBackground(on);
+  } catch (e) {
     sync.background = false;
-    sync.backgroundNote = 'This app has not added background sync yet.';
+    sync.backgroundNote = (e as Error).message || 'Background sync stayed off.';
     return;
   }
   sync.background = on;

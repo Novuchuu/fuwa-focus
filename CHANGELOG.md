@@ -3,6 +3,14 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## [0.10.2] - 2026-12-09
+
+### Fixed
+- **Background sync on Android no longer closes the app.** Turning the switch on (or opening the app when it was already on) clears JNI errors instead of leaving a pending exception, keeps the shared flag off when scheduling fails, and shows a short message when permission is denied.
+- **Sync version notices only compare Fuwa Focus devices.** Paired Fuwa Plan or Fuwa Cards builds no longer trigger a wrong "newer version" banner.
+- **The paired-device list no longer shows duplicates** after re-pairing or stale entries (fuwa-core peer handling).
+- **Android release builds keep a single `fuwa-focus://start` intent-filter** (Tauri deep-link config is the source; the manifest patch drops extras).
+
 ## [0.10.1] - 2026-12-06
 
 The first release since 0.7.1. It includes the sync, calendar, and update work from 0.8.0 through 0.10.0, plus a checked installer and the Windows background helper.

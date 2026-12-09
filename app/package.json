@@ -1,6 +1,6 @@
 {
   "name": "fuwa-focus",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "A soft, floral focus timer and habit tracker.",
   "type": "module",
   "scripts": {
@@ -14,7 +14,8 @@
     "tauri": "node scripts/tauri-with-syncd.mjs",
     "desktop": "npm run tauri build",
     "test": "vitest run && vitest run --config vitest.ui.config.js",
-    "verify": "npm run check && npm test && npm run build",
+    "guard": "node scripts/guard.mjs",
+    "verify": "npm run guard && npm run check && npm test && npm run build",
     "new-companion": "node scripts/new-companion.mjs"
   },
   "license": "MIT",

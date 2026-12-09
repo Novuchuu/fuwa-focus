@@ -187,7 +187,7 @@ pub fn start(app: &AppHandle) {
     adopt(app);
     #[cfg(target_os = "android")]
     if shared_root().is_some_and(|root| fuwa_core::share::background_enabled(&root)) {
-        let _ = android_background(true);
+        android_background(true).ok();
     }
     if let Some(root) = shared_root() {
         apply_startup(&root);
@@ -219,17 +219,28 @@ pub struct Me {
     id: String,
     name: String,
     /// This app's version and the shape of its synced data.
-    version: &'static str,
+    version: String,
     format: u64,
+    app_id: String,
 }
 
 #[tauri::command(async)]
 pub fn sync_me(app: AppHandle) -> Result<Me, String> {
+    let info = fuwa_core::sync_me_info();
     Ok(Me {
         id: p2p::keys(&sync_dir(&app)?)?.id(),
         name: my_name(),
-        version: fuwa_core::app().version,
-        format: fuwa_core::app().format,
+        version: info
+            .get("version")
+            .and_then(|v| v.as_str())
+            .unwrap_or(fuwa_core::app().version)
+            .to_string(),
+        format: info.get("format").and_then(|v| v.as_u64()).unwrap_or(fuwa_core::app().format),
+        app_id: info
+            .get("app_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or(fuwa_core::app().slug)
+            .to_string(),
     })
 }
 
@@ -383,7 +394,13 @@ pub fn sync_set_background(on: bool) -> Result<(), String> {
     fuwa_core::share::set_background(&root, on)?;
     apply_startup(&root);
     #[cfg(target_os = "android")]
-    android_background(on)?;
+    if let Err(e) = android_background(on) {
+        if on {
+            let _ = fuwa_core::share::set_background(&root, false);
+            apply_startup(&root);
+        }
+        return Err(android_background_message(&e));
+    }
     Ok(())
 }
 
@@ -456,14 +473,37 @@ fn android_background(on: bool) -> Result<(), String> {
     let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
     let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
     let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
-    env.call_static_method(
+    if let Err(e) = env.call_static_method(
         "app/fuwa/core/BackgroundSync",
         "setEnabled",
         "(Landroid/content/Context;Z)V",
         &[jni::objects::JValue::Object(&activity), jni::objects::JValue::Bool(u8::from(on))],
-    )
-    .map_err(|e| e.to_string())?;
+    ) {
+        jni_clear_exception(&mut env);
+        return Err(e.to_string());
+    }
+    jni_clear_exception(&mut env);
     Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn jni_clear_exception(env: &mut jni::JNIEnv) {
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_background_message(err: &str) -> String {
+    let l = err.to_ascii_lowercase();
+    if l.contains("permission") || l.contains("securityexception") {
+        return "Background sync needs permission on this phone. It stays off until you allow it in Settings.".into();
+    }
+    if l.contains("nosuchmethod") {
+        return "Background sync could not start on this phone. Update the app and try again.".into();
+    }
+    "Background sync could not start on this phone. It stays off.".into()
 }
 
 /// Point Windows startup at fuwa-syncd, or at this exe with `--fuwa-background` when the helper is missing.
