@@ -48,13 +48,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="fuwafocus" android:host="pair" />
             </intent-filter>
-            <!-- Fuwa Focus: Fuwa Plan opens a task with fuwa-focus://start?task=… Local only. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="fuwa-focus" android:host="start" />
-            </intent-filter>
         </activity>
         <!-- Fuwa Focus: app icons to pick from (Settings → App icon, IconSwitcher.kt). Exactly one is enabled. -->
         <activity-alias android:name=".Icon_usual" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher">

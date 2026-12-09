@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { onDesktopApp, syncForget, syncRevoke, syncOffer, syncOfferCancel, syncPair, syncPairAt, syncRememberDirect, syncAway, syncAwaySet, openCamera, type PairOffer } from './native';
   import { sync, refreshPeers, syncWith, autoSync, setAutoSync, versionState, updateFromPc, updateFromPhone, downloadRelease, saveInstallerForPc, undoSync, loadBackground, setBackground } from './syncRun.svelte';
-  import { newerVersion, phoneUpdate } from '@fuwa/core/versions';
+  import { phoneUpdate, olderElsewhere } from '@fuwa/core/versions';
   import { S } from './store.svelte';
   import { face } from './mine.svelte';
 
@@ -27,7 +27,7 @@
     return () => clearInterval(t);
   });
   const phoneUp = $derived(pc ? phoneUpdate(sync.peers, sync.me) : null);
-  const olderPhone = $derived(pc ? sync.peers.find((p) => p.kind !== 'pc' && p.version && newerVersion(sync.me.version, p.version)) : undefined);
+  const olderPhone = $derived(pc ? olderElsewhere(sync.peers, sync.me) : undefined);
 
   const mb = (n: number) => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0);
   /* Phone: a PC with a newer version, newest first: it may offer the update. */

@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Rust calls these from sync.rs via JNI; R8 must not strip or rename them.
+-keep class app.fuwa.core.BackgroundSync { *; }
+-keep class app.fuwa.core.BackgroundSync$Tick { *; }

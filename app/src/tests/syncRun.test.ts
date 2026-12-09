@@ -296,8 +296,9 @@ describe('versions', () => {
   });
 
   it('says which device should update', () => {
-    const me = { version: '0.2.0', format: 2 };
-    const p = (version: string, format: number, apk = false) => ({ id: 'x', name: 'PC', last: 0, version, format, apk });
+    const me = { version: '0.2.0', format: 2, app_id: 'fuwa-focus' };
+    const p = (version: string, format: number, apk = false) =>
+      ({ id: 'x', name: 'PC', last: 0, version, format, apk, app_id: 'fuwa-focus' });
     expect(versionState(p('0.3.0', 3), me)).toBe('update-me');
     expect(versionState(p('0.1.0', 1), me)).toBe('update-them');
     expect(versionState(p('0.2.5', 2, true), me)).toBe('newer');
@@ -328,8 +329,9 @@ describe('versions', () => {
 });
 
 describe('versions across devices', () => {
-  const me = { version: '0.3.1', format: 3 };
-  const peer = (name: string, version: string, extra = {}) => ({ id: name, name, last: 0, version, format: 3, apk: false, ...extra });
+  const me = { version: '0.3.1', format: 3, app_id: 'fuwa-focus' };
+  const peer = (name: string, version: string, extra = {}) =>
+    ({ id: name, name, last: 0, version, format: 3, apk: false, app_id: 'fuwa-focus', ...extra });
 
   it('offers the newest version on any device, and which PC can send it', () => {
     const o = newestElsewhere([peer('Desktop', '0.3.2', { apk: true }), peer('Pixel', '0.3.1')], me);
