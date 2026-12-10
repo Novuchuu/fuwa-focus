@@ -7,10 +7,6 @@ on:
         description: Upload workflow artifacts only; do not publish a GitHub release
         type: boolean
         default: true
-  # TEMPORARY: dry-run verification on this branch only (removed before merge).
-  push:
-    branches:
-      - cursor/port-release-workflow-b72e
 
 permissions:
   contents: read
