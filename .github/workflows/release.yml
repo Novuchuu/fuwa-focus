@@ -1,0 +1,415 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Upload workflow artifacts only; do not publish a GitHub release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Reusable knobs for other Fuwa app repos (copy workflow + fuwa-app.json).
+env:
+  FUWA_SLUG: fuwa-focus
+  FUWA_APP_NAME: Fuwa Focus
+  FUWA_GH_REPO: Novuchuu/fuwa-focus
+  FUWA_APP_DIR: app
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      sha: ${{ steps.meta.outputs.sha }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+      setup_asset: ${{ steps.meta.outputs.setup_asset }}
+      apk_asset: ${{ steps.meta.outputs.apk_asset }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Record build revision
+        id: meta
+        env:
+          DRY_RUN: ${{ github.event_name == 'push' && true || inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          SHA="${GITHUB_SHA}"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
+          echo "Building ${FUWA_GH_REPO} at ${SHA}"
+
+          VERSION="$(node .github/scripts/check-versions.mjs .)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "setup_asset=${FUWA_SLUG}-${VERSION}-setup.exe" >> "$GITHUB_OUTPUT"
+          echo "apk_asset=${FUWA_SLUG}-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+
+          if [[ "${DRY_RUN}" != "true" ]] && gh release view "v${VERSION}" --repo "${FUWA_GH_REPO}" >/dev/null 2>&1; then
+            echo "::error::GitHub release v${VERSION} already exists. Bump the version first."
+            exit 1
+          fi
+          if [[ "${DRY_RUN}" == "true" ]] && gh release view "v${VERSION}" --repo "${FUWA_GH_REPO}" >/dev/null 2>&1; then
+            echo "Note: v${VERSION} is already published; dry run will rebuild artifacts only."
+          fi
+
+          NOTES="/tmp/release-notes-check.md"
+          node .github/scripts/release-notes.mjs "${VERSION}" "${NOTES}" .
+          rm -f "${NOTES}"
+
+  build-windows:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Require FUWA_CORE_TOKEN
+        shell: bash
+        env:
+          FUWA_CORE_TOKEN: ${{ secrets.FUWA_CORE_TOKEN }}
+        run: |
+          if [[ -z "${FUWA_CORE_TOKEN}" ]]; then
+            echo '::error::Add repository secret FUWA_CORE_TOKEN (read-only PAT for Novuchuu/fuwa-core).'
+            exit 1
+          fi
+
+      - name: Checkout fuwa-core
+        uses: actions/checkout@v4
+        with:
+          repository: Novuchuu/fuwa-core
+          ref: main
+          path: fuwa-core
+          token: ${{ secrets.FUWA_CORE_TOKEN }}
+          persist-credentials: false
+
+      - name: Lay out fuwa-core beside this repo
+        shell: bash
+        run: bash .github/scripts/layout-fuwa-core.sh "${{ github.workspace }}"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            fuwa-core/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          npm ci --prefix ../fuwa-core
+          npm ci --prefix app
+
+      - name: Build NSIS installer
+        working-directory: app
+        run: npm run tauri build -- --bundles nsis
+
+      - name: Stage setup exe
+        shell: bash
+        env:
+          SETUP_ASSET: ${{ needs.prepare.outputs.setup_asset }}
+        run: |
+          set -euo pipefail
+          NSIS="app/src-tauri/target/release/bundle/nsis"
+          SRC="$(find "${NSIS}" -name '*-setup.exe' -type f | head -1)"
+          if [[ -z "${SRC}" ]]; then
+            echo "::error::NSIS setup.exe not found under ${NSIS}"
+            exit 1
+          fi
+          mkdir -p release-staging
+          cp "${SRC}" "release-staging/${SETUP_ASSET}"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: release-staging/${{ needs.prepare.outputs.setup_asset }}
+          if-no-files-found: error
+
+  build-android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Require FUWA_CORE_TOKEN
+        env:
+          FUWA_CORE_TOKEN: ${{ secrets.FUWA_CORE_TOKEN }}
+        run: |
+          if [ -z "${FUWA_CORE_TOKEN}" ]; then
+            echo '::error::Add repository secret FUWA_CORE_TOKEN (read-only PAT for Novuchuu/fuwa-core).'
+            exit 1
+          fi
+
+      - name: Checkout fuwa-core
+        uses: actions/checkout@v4
+        with:
+          repository: Novuchuu/fuwa-core
+          ref: main
+          path: fuwa-core
+          token: ${{ secrets.FUWA_CORE_TOKEN }}
+          persist-credentials: false
+
+      - name: Lay out fuwa-core beside this repo
+        run: bash .github/scripts/layout-fuwa-core.sh "${{ github.workspace }}"
+
+      - name: Require Android signing secrets
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_KEYSTORE_B64}" || -z "${ANDROID_KEYSTORE_PASSWORD}" || -z "${ANDROID_KEY_ALIAS}" ]]; then
+            echo '::error::Android release keystore secrets are missing. Set ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS on the release environment.'
+            exit 1
+          fi
+          if [[ "${ANDROID_KEY_ALIAS}" != "fuwa" ]]; then
+            echo "::error::ANDROID_KEY_ALIAS must be fuwa for Fuwa Focus (got something else)."
+            exit 1
+          fi
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        run: bash .github/scripts/setup-android-sdk.sh
+
+      - name: Install Linux host deps for build:syncd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libxdo-dev \
+            build-essential \
+            pkg-config \
+            file
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            fuwa-core/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+          cache-on-failure: true
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            app/src-tauri/gen/android/.gradle
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app/src-tauri/gen/android/**/*.gradle*', 'app/src-tauri/gen/android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix ../fuwa-core
+          npm ci --prefix app
+
+      - name: Prepare release keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 .ci-signing
+          printf '%s' "${ANDROID_KEYSTORE_B64}" | base64 -d > .ci-signing/keystore.jks
+          chmod 600 .ci-signing/keystore.jks
+          printf '%s' "${ANDROID_KEYSTORE_PASSWORD}" > .ci-signing/keystore-password.txt
+          chmod 600 .ci-signing/keystore-password.txt
+
+      - name: Build signed release APK
+        working-directory: app
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          npm run tauri android build -- --apk --target aarch64
+          UNSIGNED="$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' -type f | head -1)"
+          if [[ -z "${UNSIGNED}" ]]; then
+            echo '::error::Unsigned APK not found after android build.'
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          if [[ -z "${APKSIGNER}" ]]; then
+            echo '::error::apksigner not found in Android SDK build-tools.'
+            exit 1
+          fi
+          OUT="../release-staging/${{ needs.prepare.outputs.apk_asset }}"
+          mkdir -p ../release-staging
+          "${APKSIGNER}" sign \
+            --ks ../.ci-signing/keystore.jks \
+            --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+            --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+            --out "${OUT}" \
+            "${UNSIGNED}"
+          "${APKSIGNER}" verify "${OUT}"
+
+      - name: Refuse debug or unknown signing keys
+        env:
+          APK_ASSET: ${{ needs.prepare.outputs.apk_asset }}
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          NEW_FP="$(bash .github/scripts/apk-cert-sha256.sh "release-staging/${APK_ASSET}" "${APKSIGNER}")"
+          echo "New APK certificate SHA-256 fingerprint recorded (not printing full value)."
+
+          REF_DIR="$(mktemp -d)"
+          trap 'rm -rf "${REF_DIR}" .ci-signing' EXIT
+
+          if ! gh release download --repo "${FUWA_GH_REPO}" --pattern '*.apk' --dir "${REF_DIR}" 2>/dev/null; then
+            echo '::error::Could not download a reference APK from an existing GitHub release for certificate comparison.'
+            exit 1
+          fi
+          REF_APK="$(find "${REF_DIR}" -name '*.apk' -type f | head -1)"
+          REF_FP="$(bash .github/scripts/apk-cert-sha256.sh "${REF_APK}" "${APKSIGNER}")"
+
+          if [[ "${NEW_FP}" != "${REF_FP}" ]]; then
+            echo '::error::APK signing certificate does not match the latest published release (wrong keystore or test key).'
+            exit 1
+          fi
+          echo 'APK certificate matches the latest published release.'
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-staging/${{ needs.prepare.outputs.apk_asset }}
+          if-no-files-found: error
+
+      - name: Remove signing material
+        if: always()
+        run: rm -rf .ci-signing
+
+  assemble:
+    needs: [prepare, build-windows, build-android]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+
+      - name: Assemble release folder
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SETUP_ASSET: ${{ needs.prepare.outputs.setup_asset }}
+          APK_ASSET: ${{ needs.prepare.outputs.apk_asset }}
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          REL="release/${VERSION}"
+          mkdir -p "${REL}"
+          cp "artifacts/windows-installer/${SETUP_ASSET}" "${REL}/"
+          cp "artifacts/android-apk/${APK_ASSET}" "${REL}/"
+
+          (cd "${REL}" && sha256sum "${SETUP_ASSET}" "${APK_ASSET}") > "${REL}/SHA256SUMS.txt"
+
+          if [[ -z "${MINISIGN_SECRET_KEY}" ]]; then
+            echo '::error::MINISIGN_SECRET_KEY is not set on the release environment.'
+            exit 1
+          fi
+          install -d -m 700 .ci-signing
+          printf '%s\n' "${MINISIGN_SECRET_KEY}" > .ci-signing/fuwa-release.key
+          chmod 600 .ci-signing/fuwa-release.key
+          bash .github/scripts/sign-sums.sh "${REL}" app/src-tauri/release.pub .ci-signing/fuwa-release.key
+          rm -rf .ci-signing
+
+          node .github/scripts/release-notes.mjs "${VERSION}" "${REL}/notes.md" .
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ needs.prepare.outputs.version }}
+          path: release/${{ needs.prepare.outputs.version }}/
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, assemble]
+    if: needs.prepare.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.prepare.outputs.version }}
+          path: release/${{ needs.prepare.outputs.version }}
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          SETUP_ASSET: ${{ needs.prepare.outputs.setup_asset }}
+          APK_ASSET: ${{ needs.prepare.outputs.apk_asset }}
+        run: |
+          set -euo pipefail
+          REL="release/${VERSION}"
+          gh release create "v${VERSION}" \
+            --repo "${FUWA_GH_REPO}" \
+            --target "${SHA}" \
+            --title "${FUWA_APP_NAME} ${VERSION}" \
+            --notes-file "${REL}/notes.md" \
+            "${REL}/${SETUP_ASSET}" \
+            "${REL}/${APK_ASSET}" \
+            "${REL}/SHA256SUMS.txt" \
+            "${REL}/SHA256SUMS.txt.minisig"

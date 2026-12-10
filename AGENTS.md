@@ -15,6 +15,8 @@ Fuwa Focus is Novu's local-first, anime-styled productivity app: a focus timer a
 | `tools/` | Thin wrappers; most logic lives in the sibling **fuwa-dev** repo (see below). |
 | Root `*.bat` | Windows entry points that call **fuwa-dev** shared scripts (`build-all.bat`, `build-apk.bat`, `make-release.bat`). |
 | `.github/workflows/ci.yml` | Linux CI (no full installer/APK build). |
+| `.github/workflows/release.yml` | Manual release builds (Windows NSIS + signed Android APK, checksums, minisign). `workflow_dispatch` with `dry_run` default true; publish uses the `release` environment. |
+| `fuwa-app.json` | Slug/name for release notes and workflow env (with `release.yml`). |
 | `.cursor/skills/verify-fuwa-focus/` | Optional browser harness around `npm run verify` (port **1420**, isolated profile). |
 | `README.md`, `app/README.md`, `RELEASING.md`, `CHANGELOG.md` | User docs and release process (human-oriented detail). |
 
