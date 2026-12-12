@@ -11,6 +11,12 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.10.3',
+    items: [
+      { icon: '🔗', title: 'Pairing finds the right address', text: 'On a computer with Docker or virtual machines, the pairing code now uses your real home network address, so your phone can connect and sync.' }
+    ]
+  },
+  {
     v: '0.10.2',
     items: [
       { icon: '🤫', title: 'Background sync stays open', text: 'On Android, turning on background sync no longer closes the app. If something blocks it, you see a short note and sync stays off.' },

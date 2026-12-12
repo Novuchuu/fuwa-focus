@@ -1476,7 +1476,7 @@ dependencies = [
 
 [[package]]
 name = "fuwa-focus"
-version = "0.10.2"
+version = "0.10.3"
 dependencies = [
  "fuwa-core",
  "jni 0.21.1",

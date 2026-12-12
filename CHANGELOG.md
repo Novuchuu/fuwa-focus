@@ -3,7 +3,7 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
-## Unreleased
+## [0.10.3] - 2026-12-12
 
 ### Fixed
 - **LAN sync on a Linux PC with Docker or VM bridges no longer tells paired phones they are on a different network.** The shared fuwa-core sync layer now picks the real Ethernet/Wi‑Fi address for pairing, sends discovery on each local subnet, keeps listening on TCP 47321 (with a clear error if that port is taken), and still accepts reachable peers on another private subnet.
