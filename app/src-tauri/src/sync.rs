@@ -174,6 +174,12 @@ fn adopt(app: &AppHandle) {
 fn after_pair(app: &AppHandle) {
     adopt(app);
     let Some(root) = shared_root() else { return };
+    let _ = fuwa_core::share::ensure_background_default(&root);
+    apply_startup(&root);
+    #[cfg(target_os = "android")]
+    if fuwa_core::share::background_enabled(&root) {
+        android_background(true).ok();
+    }
     if let Ok(dir) = app.path().app_data_dir() {
         if let Ok(bytes) = std::fs::read(dir.join("state.json")) {
             let _ = fuwa_core::share::register_bundle(&root, "fuwa-focus", "Fuwa Focus", &bytes);
@@ -185,6 +191,9 @@ fn after_pair(app: &AppHandle) {
 /// At start-up: share the pairing key, listen if a device is already paired, and reschedule background sync.
 pub fn start(app: &AppHandle) {
     adopt(app);
+    if let Some(root) = shared_root() {
+        let _ = fuwa_core::share::ensure_background_default(&root);
+    }
     #[cfg(target_os = "android")]
     if shared_root().is_some_and(|root| fuwa_core::share::background_enabled(&root)) {
         android_background(true).ok();
