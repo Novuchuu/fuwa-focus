@@ -321,7 +321,7 @@
   </div>
 
   <div class="set">
-    <label class="c top" for="bgSync"><input type="checkbox" id="bgSync" checked={sync.background} onchange={(e) => setBackground(e.currentTarget.checked)} /> <span>Sync in the background<small class="sub">Off unless you turn it on. No notification, and only with devices you already paired.</small></span></label>
+    <label class="c top" for="bgSync"><input type="checkbox" id="bgSync" checked={sync.background} onchange={(e) => setBackground(e.currentTarget.checked)} /> <span>Sync in the background<small class="sub">On when you have paired devices. No notification, and only with devices you already paired.</small></span></label>
     {#if sync.backgroundNote}<p class="sub small">{sync.backgroundNote}</p>{/if}
   </div>
 
