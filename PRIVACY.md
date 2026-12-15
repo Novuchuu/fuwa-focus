@@ -20,7 +20,8 @@ The only network use is **optional sync between your own paired devices on your 
 | Permission | Why |
 | --- | --- |
 | **Notifications** | End-of-session alert and optional daily reminder at a time you pick |
-| **SCHEDULE_EXACT_ALARM** | Lets scheduled session-end and reminder notifications fire on time when you allow exact alarms in system settings; the app falls back to inexact scheduling if needed |
+| **USE_EXACT_ALARM** (API 33+) | Lets session-end and reminder notifications fire on time for a timer app |
+| **SCHEDULE_EXACT_ALARM** (API 31–32) | Same on older Android where exact alarms can be revoked; inexact fallback if needed |
 | **POST_NOTIFICATIONS** (Android 13+) | Lock-screen timer, session-end chime, and daily reminder notifications — only after you turn those features on |
 | **RECORD_AUDIO / MODIFY_AUDIO_SETTINGS** | Optional ambient sounds during focus (only when you turn sound on) |
 | **INTERNET** | Loading app assets and opening links you tap in notes; not used for telemetry |

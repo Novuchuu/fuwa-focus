@@ -43,10 +43,11 @@ const drop = async (id: number) => {
 
 interface ExactAlarmBridge {
   canSchedule(): boolean;
+  hintNeeded?(): boolean;
   openSettings?(): void;
 }
 
-/** Android: exact alarms for timer notifications when the OS allows (SCHEDULE_EXACT_ALARM / canScheduleExactAlarms). */
+/** Android: exact alarms for timer notifications when the OS allows (USE_EXACT_ALARM / canScheduleExactAlarms). */
 function phoneExactAlarmOk(): boolean {
   if (!onPhone()) return true;
   const b = (globalThis as unknown as { FuwaExactAlarm?: ExactAlarmBridge }).FuwaExactAlarm;
@@ -58,9 +59,16 @@ function phoneExactAlarmOk(): boolean {
   }
 }
 
-/** Android: whether scheduled session and reminder notifications may use exact timing. */
-export function exactAlarmAllowed(): boolean {
-  return phoneExactAlarmOk();
+/** Android: show settings hint only on API 31–32 when exact alarms were revoked (not on API 33+). */
+export function exactAlarmHintNeeded(): boolean {
+  if (!onPhone()) return false;
+  const b = (globalThis as unknown as { FuwaExactAlarm?: ExactAlarmBridge }).FuwaExactAlarm;
+  if (!b?.hintNeeded) return false;
+  try {
+    return !!b.hintNeeded();
+  } catch {
+    return false;
+  }
 }
 
 /** Android: open system settings to allow exact alarms for session-end and daily reminders. */
