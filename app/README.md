@@ -114,7 +114,7 @@ button that stands in for turning the phone face down.
   `res/xml/focus_widget_info.xml`, `res/drawable/focus_widget_bg.xml`, a `<receiver>` in `AndroidManifest.xml`
   and an `onPause` in `MainActivity.kt`. The page sends it a summary through the `save_widget` command in
   `src-tauri/src/lib.rs`. To remove the widget, delete those four files and the two marked edits.
-- **Exact alarms.** The manifest uses `USE_EXACT_ALARM` (API 33+) and `SCHEDULE_EXACT_ALARM` with `maxSdkVersion="32"` so session-end and daily reminder notifications can fire on time. `ExactAlarm.kt` checks `canScheduleExactAlarms()`; if the person revoked exact alarms on older Android, scheduling falls back to inexact delivery. See `docs/play-store.md` for Play Console wording.
+- **Exact alarms.** The manifest uses `SCHEDULE_EXACT_ALARM` so session-end and daily reminder notifications can fire on time when allowed. `ExactAlarm.kt` checks `canScheduleExactAlarms()`; if exact alarms are denied, scheduling falls back to inexact delivery. See `docs/play-store.md` for Play Console wording.
   Google allows this for timer apps; it has to be declared in the Play Console at submission.
 
 ## Security

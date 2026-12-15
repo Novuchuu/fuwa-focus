@@ -21,14 +21,11 @@ APKs remain the GitHub-release format for direct install; AAB is for Play upload
 
 ### Exact alarms (Play policy)
 
-Fuwa Focus is a **focus timer**. The manifest uses:
+Fuwa Focus is a **focus timer**. The manifest uses **`SCHEDULE_EXACT_ALARM`** (not `USE_EXACT_ALARM`). People can allow or deny exact timing in system settings; `ExactAlarm.kt` + `native.ts` check `AlarmManager.canScheduleExactAlarms()` and schedule with **inexact** delivery when exact alarms are unavailable, so the timer still works.
 
-- **`USE_EXACT_ALARM`** on API 33+ — allowed for alarm-clock/timer category apps; no special Play form beyond declaring the permission.
-- **`SCHEDULE_EXACT_ALARM`** with `maxSdkVersion="32"` for Android 12L and below, where users can revoke exact alarms in settings.
+**`POST_NOTIFICATIONS`** is declared for the lock-screen timer, session-end alerts, and daily reminders — requested when those features are turned on, not at first launch.
 
-`ExactAlarm.kt` + `native.ts` check `AlarmManager.canScheduleExactAlarms()` and schedule with **inexact** delivery when exact alarms are unavailable, so the timer still works.
-
-In Play Console → App content, declare exact alarm use as **timer / alarm** functionality for session-end and daily reminder notifications.
+In Play Console → App content, declare exact alarm use if prompted: **timer / alarm** functionality for session-end and daily reminder notifications.
 
 ## Privacy policy URL
 
