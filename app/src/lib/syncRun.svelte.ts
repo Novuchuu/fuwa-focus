@@ -34,6 +34,7 @@ import {
   withFingerprint,
   type SyncNote
 } from '@fuwa/core/syncCheck';
+import type { Sync } from '@fuwa/core/sync.svelte';
 import {
   canSync,
   onDesktopApp,
@@ -66,6 +67,8 @@ import {
 } from './native';
 
 export const sync = $state({
+  /** Mirrors autoSync.on for @fuwa/core SyncPage. */
+  auto: readAuto(),
   peers: [] as SyncPeer[],
   /** The id of the device being synced with right now. */
   busy: '',
@@ -138,6 +141,7 @@ function readAuto(): boolean {
 }
 export function setAutoSync(on: boolean): void {
   autoSync.on = on;
+  sync.auto = on;
   try {
     localStorage.setItem(AUTO_KEY, on ? 'on' : 'off');
   } catch {
@@ -641,3 +645,28 @@ export function answerPair(yes: boolean): void {
   syncReply('pair', yes ? 'yes' : 'no');
   if (yes) setTimeout(refreshPeers, 500);
 }
+
+/** Same shape as createSync(), for @fuwa/core PairAsk and SyncPage during onboarding. */
+export const focusSync: Sync = {
+  appName: 'Fuwa Focus',
+  sync,
+  setAuto: setAutoSync,
+  loadBackground,
+  setBackground,
+  refreshPeers,
+  syncWith: async (id) => {
+    const r = await syncWith(id);
+    return r === 'ask' ? 'skip' : r;
+  },
+  undoSync,
+  notes: () => readNotes('Fuwa Focus'),
+  autoSyncNow,
+  startAutoSync,
+  startSyncHost,
+  answerPair,
+  updateFromPc,
+  updateFromPhone,
+  downloadRelease,
+  saveInstallerForPc,
+  versionState: (p) => versionState(p)
+};

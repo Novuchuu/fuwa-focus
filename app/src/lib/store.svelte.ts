@@ -20,6 +20,8 @@ import { isGone } from '@fuwa/core/merge';
 import { retainUnknown } from '@fuwa/core/delta';
 import { syncedPart, type SyncData } from './sync';
 import { adoptBuried, baselineFrom, joinBag, sawDocument, stampLive, stripFpDeep, takeApart } from './stamps';
+import { inferOnboarded, mayPersistState } from './onboarding';
+import { NEWS_VERSION } from './whatsNew';
 
 const KEY = 'fuwa-focus-v1';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -541,8 +543,7 @@ export function sanitize(input: unknown): AppState {
     timerId: timers.some((t) => t.id === timerId) ? timerId : '',
     timers,
     misc: days(raw.misc),
-    /* Anyone who already has habits has no use for the first-run question. */
-    onboarded: bool(raw.onboarded, false) || habits.length > 0,
+    onboarded: bool(raw.onboarded, false) || inferOnboarded(raw),
     remind: { on: bool(remind.on, false), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(str(remind.time, 5)) ? str(remind.time, 5) : d.remind.time },
     onTop: bool(raw.onTop, false),
     tray: bool(raw.tray, true),
@@ -603,11 +604,21 @@ function load(): AppState {
   }
 }
 
+const initialState = load();
+
 /**
  * The whole saved state of the app. Components read it directly and call save() after changing it.
  * Storage is the webview's localStorage for now; swapping in a file (for own-folder sync) only touches this module.
  */
-export const S = $state(load());
+export const S = $state(initialState);
+
+/** First-run finished: allow saving and mark this version as seen when nothing is on screen yet. */
+export function completeOnboarding(): void {
+  S.onboarded = true;
+  storage.mayPersist = true;
+  if (!S.news && !S.habits.length) S.news = NEWS_VERSION;
+  save();
+}
 
 /** What the home-screen widget shows: today's minutes and the first few habits. */
 /*
@@ -697,7 +708,14 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
  * `low` turns true well *before* that can happen: when the device is running out of room, or the data itself is
  * nearing the most the file may hold. `lowSeen` hides that early warning until the next time the app opens.
  */
-export const storage = $state({ ready: !inApp(), failed: false, low: false, lowSeen: false, room: null as number | null });
+export const storage = $state({
+  ready: !inApp(),
+  failed: false,
+  low: false,
+  lowSeen: false,
+  room: null as number | null,
+  mayPersist: mayPersistState(initialState.onboarded)
+});
 
 /* The most the data file may hold (fuwa_core::state MAX_BYTES), and when to start warning. */
 const FILE_MAX = 64_000_000;
@@ -739,7 +757,7 @@ export async function openStorage(): Promise<void> {
         storage.low = lowOnRoom(null, size);
       });
     if (text !== null) Object.assign(S, loadDocument(JSON.parse(text)));
-    else if ((await saveStateFile(JSON.stringify(S))).ok) {
+    else if (mayPersistState(S.onboarded) && (await saveStateFile(JSON.stringify(S))).ok) {
       try {
         localStorage.removeItem(KEY);
       } catch {
@@ -750,8 +768,9 @@ export async function openStorage(): Promise<void> {
     /* No file storage here (an older app shell, or the folder can't be read): keep using the web view's storage. */
     toFile = false;
   }
+  storage.mayPersist = mayPersistState(S.onboarded);
   storage.ready = true;
-  if (wroteEarly) write();
+  if (wroteEarly && storage.mayPersist) write();
 }
 
 let wroteEarly = false;
@@ -814,6 +833,7 @@ function tidyNames(): void {
 }
 
 export function save(): void {
+  if (!storage.ready || !storage.mayPersist) return;
   tidyNames();
   for (const f of changeHooks) f();
   if (saveTimer) clearTimeout(saveTimer);
@@ -878,5 +898,5 @@ export function parseBackup(text: string): AppState | null {
 /** Replace everything on this device with a parsed backup. */
 export function restoreBackup(next: AppState): void {
   Object.assign(S, next, { onboarded: true, run: defaults().run });
-  save();
+  completeOnboarding();
 }

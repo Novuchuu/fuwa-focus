@@ -1,12 +1,30 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
-  import { S, save } from './store.svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { S, completeOnboarding } from './store.svelte';
   import { newHabit } from './habits';
   import { COMPANIONS, faceSrc, poseSrc } from './looks';
   import { T, toggle, focusLength, setStyle } from './timer.svelte';
   import type { Style } from './types';
   import { NEWS_VERSION } from './whatsNew';
   import Backup from './Backup.svelte';
+  import { canSync, takePairLink } from './native';
+  import { focusSync, refreshPeers, syncWith, sync } from './syncRun.svelte';
+  import { focusAppPeers } from './onboarding';
+  import SyncPage from '@fuwa/core/ui/SyncPage.svelte';
+  import PairAsk from '@fuwa/core/ui/PairAsk.svelte';
+
+  type FirstRun = 'welcome' | 'restore' | 'sync';
+  let first = $state<FirstRun>('welcome');
+  let pairLink = $state('');
+  let pulling = $state(false);
+  let syncMsg = $state('');
+  let showEmpty = $state(false);
+  let poll: ReturnType<typeof setInterval> | null = null;
+  let skipAuto = new Set<string>();
+
+  const peers = $derived(focusAppPeers(sync.peers, sync.me));
+  const can = canSync();
 
   /*
    * First run (onboarding A on the design canvas): the companion says hello, asks your name, lets you pick who
@@ -14,7 +32,6 @@
    * Every step can be skipped; nothing here is required to use the app.
    */
   let step = $state(0);
-  let restoring = $state(false);
   let you = $state(S.you);
   let look = $state(COMPANIONS.some((c) => c.id === S.look) ? S.look : 'default');
   const IDEAS = [
@@ -71,19 +88,78 @@
       S.link = made.id;
     }
     if (S.style !== style) setStyle(style);
-    /* Someone new has nothing to catch up on. */
+  /* Someone new has nothing to catch up on. */
     S.news = NEWS_VERSION;
-    S.onboarded = true;
-    save();
+    completeOnboarding();
     if (startNow && !T.running && !T.began && T.mode === 'focus') toggle();
   }
+
+  async function pull(id: string) {
+    if (pulling) return;
+    pulling = true;
+    syncMsg = '';
+    showEmpty = false;
+    try {
+      const r = await syncWith(id, { quiet: false });
+      if (r === 'done') completeOnboarding();
+      else if (r === 'ask') syncMsg = 'Some habits share a name on both devices. Finish pairing in Settings after you open the app.';
+      else syncMsg = 'Could not sync yet. Try again.';
+    } catch (e) {
+      syncMsg = (e as Error).message;
+    } finally {
+      pulling = false;
+    }
+  }
+
+  function tryAutoPull() {
+    for (const p of focusAppPeers(sync.peers, sync.me)) {
+      if (skipAuto.has(p.id)) continue;
+      skipAuto.add(p.id);
+      void pull(p.id);
+    }
+  }
+
+  async function retryFind() {
+    showEmpty = false;
+    syncMsg = '';
+    await refreshPeers();
+    if (!focusAppPeers(sync.peers, sync.me).length) showEmpty = true;
+    else tryAutoPull();
+  }
+
+  function openSync() {
+    first = 'sync';
+    showEmpty = false;
+    syncMsg = '';
+    skipAuto = new Set(focusAppPeers(sync.peers, sync.me).map((p) => p.id));
+    if (can) void refreshPeers();
+  }
+
+  onMount(() => {
+    const l = takePairLink();
+    if (l) {
+      first = 'sync';
+      pairLink = l;
+    }
+    if (can) {
+      void refreshPeers().then(() => {
+        skipAuto = new Set(focusAppPeers(sync.peers, sync.me).map((p) => p.id));
+      });
+      poll = setInterval(() => {
+        void refreshPeers().then(tryAutoPull);
+      }, 4000);
+    }
+  });
+  onDestroy(() => poll && clearInterval(poll));
   function pickIdea(n: string) {
     other = false;
     habit = habit === n ? '' : n;
   }
 </script>
 
-<div class="ob" class:first={step === 0}>
+<PairAsk s={focusSync} bind:link={pairLink} />
+
+<div class="ob" class:first={step === 0 && first === 'welcome'}>
   <div class="petalsBg" aria-hidden="true">
     {#each [[6, 9, 1.4], [86, 6, 1], [90, 26, 1.6], [3, 40, 0.9], [78, 52, 1.2], [14, 70, 1], [88, 78, 1.4], [30, 16, 0.7], [64, 13, 0.8]] as [x, y, s], i (i)}
       <svg style="left:{x}%;top:{y}%;width:{s * 22}px;height:{s * 22}px" viewBox="0 0 24 24"><g>{#each [0, 72, 144, 216, 288] as a (a)}<ellipse cx="12" cy="7" rx="3.2" ry="5" transform="rotate({a} 12 12)" />{/each}</g><circle cx="12" cy="12" r="2" /></svg>
@@ -104,24 +180,59 @@
 
   {#key step}
     <div class="body" in:fade={{ duration: reduce ? 0 : 220 }}>
-      {#if step === 0}
-        {#if restoring}
-          <h1>Welcome back</h1>
-          <p class="sub">Choose your backup file. Everything comes back: habits, notes, companions and sounds.</p>
-          <Backup />
-          <button type="button" class="lnk2 center" onclick={() => (restoring = false)}>‹ Start fresh instead</button>
+      {#if step === 0 && first === 'restore'}
+        <button type="button" class="lnk2 back" onclick={() => (first = 'welcome')}>‹ Back</button>
+        <h1>Welcome back</h1>
+        <p class="sub">Choose your backup file. Everything comes back: habits, notes, companions and sounds.</p>
+        <Backup />
+        <button type="button" class="lnk2 center" onclick={() => (first = 'welcome')}>‹ Start fresh instead</button>
+      {:else if step === 0 && first === 'sync'}
+        <button type="button" class="lnk2 back" onclick={() => (first = 'welcome')}>‹ Back</button>
+        <h1>Sync from my other device</h1>
+        <p class="sub">Pair with a device that already has your habits and notes, on the same Wi‑Fi. Fuwa Focus must be open there too.</p>
+        {#if !can}
+          <p class="sub">Wi‑Fi sync works in the installed app on your phone and PC, not in the browser preview.</p>
         {:else}
-          <h1>Fuwa Focus <small>ふわ集中 · a soft little focus timer</small></h1>
-          <div class="heroBox"><img src={poseSrc('default', 'full')} alt="Hana waving hello" width="400" height="600" /></div>
-          <div class="say">
-            <img src={faceSrc('default', 'open')} alt="" width="52" height="52" />
-            <p>Hi, I'm <b>Hana</b>! I'll keep you company while you focus on the things you care about.</p>
-          </div>
-          <div class="cta">
-            <button type="button" class="btn big" onclick={next}>Nice to meet you!</button>
-            <button type="button" class="lnk2 center" onclick={() => (restoring = true)}>I have a backup to restore</button>
+          {#if pulling}<p class="syncMsg" role="status">Getting your data…</p>{/if}
+          {#if peers.length}
+            <div class="syncCard list">
+              <p class="syncLab">Fuwa Focus on this Wi‑Fi</p>
+              {#each peers as p (p.id)}
+                <div class="syncPeer">
+                  <span aria-hidden="true">{p.kind === 'pc' ? '🖥' : '📱'}</span>
+                  <span class="syncName">{p.name}</span>
+                  <button type="button" class="btn sm go" disabled={pulling || !!sync.busy} onclick={() => pull(p.id)}>Sync</button>
+                </div>
+              {/each}
+            </div>
+          {:else if showEmpty}
+            <div class="syncCard empty">
+              <p>No Fuwa Focus device found yet. Both devices need the same Wi‑Fi, with Fuwa Focus open on the other one.</p>
+              <div class="syncRow">
+                <button type="button" class="btn" onclick={retryFind}>Retry</button>
+                <button type="button" class="btn quiet" onclick={() => (first = 'welcome')}>Back</button>
+              </div>
+            </div>
+          {:else}
+            <button type="button" class="btn quiet edge" onclick={retryFind}>Look for devices</button>
+          {/if}
+          {#if syncMsg}<p class="syncMsg" role="status">{syncMsg}</p>{/if}
+          <div class="syncWrap">
+            <SyncPage s={focusSync} appName="Fuwa Focus" what="Habits and notes stay on your devices. No account, and no server." />
           </div>
         {/if}
+      {:else if step === 0}
+        <h1>Fuwa Focus <small>ふわ集中 · a soft little focus timer</small></h1>
+        <div class="heroBox"><img src={poseSrc('default', 'full')} alt="Hana waving hello" width="400" height="600" /></div>
+        <div class="say">
+          <img src={faceSrc('default', 'open')} alt="" width="52" height="52" />
+          <p>Hi, I'm <b>Hana</b>! I'll keep you company while you focus on the things you care about.</p>
+        </div>
+        <div class="cta">
+          <button type="button" class="btn big" onclick={next}>Start fresh</button>
+          <button type="button" class="btn big ghost" onclick={() => (first = 'restore')}>Restore a backup</button>
+          <button type="button" class="btn big ghost" onclick={openSync}>Sync from my other device</button>
+        </div>
       {:else if step === 1}
         <div class="say">
           <img src={faceSrc('default', 'joy')} alt="" width="64" height="64" />
@@ -285,4 +396,21 @@
   .stylePick{display:grid;gap:8px}
   .stylePick p{margin:0}
   .stylePick .seg button{min-height:42px}
+  .lnk2.back{align-self:flex-start}
+  .btn.big.ghost{min-height:52px;border-radius:999px;background:var(--card-solid);border:1.5px solid var(--rule);color:var(--ink);font-weight:700;font-size:1rem;box-shadow:none}
+  .btn.sm.go{min-height:36px;padding:0 14px;font-size:.9rem;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn.quiet{background:var(--card-solid);border-color:var(--rule)}
+  .syncCard{padding:14px 12px;border-radius:16px;background:var(--card-solid);border:1px solid var(--rule);display:flex;flex-direction:column;gap:10px}
+  .syncCard.list{gap:0;overflow:hidden}
+  .syncLab{margin:0 0 6px;font-size:.72rem;font-weight:800;letter-spacing:.12em;color:var(--ink-soft)}
+  .syncPeer{display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--rule);padding:4px 0}
+  .syncPeer:first-of-type{border-top:0}
+  .syncName{flex:1;font-size:.95rem;font-weight:700}
+  .syncRow{display:flex;gap:8px}
+  .syncRow .btn{flex:1}
+  .edge{border:1px solid var(--rule)}
+  .syncCard.empty p{margin:0;font-size:.9rem;line-height:1.55}
+  .syncMsg{margin:0;font-size:.9rem}
+  .syncWrap{margin:0 -4px}
+  .syncWrap :global(.fsync h3:first-child){margin-top:0}
 </style>
