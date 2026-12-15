@@ -31,6 +31,7 @@ jobs:
       dry_run: ${{ steps.meta.outputs.dry_run }}
       setup_asset: ${{ steps.meta.outputs.setup_asset }}
       apk_asset: ${{ steps.meta.outputs.apk_asset }}
+      aab_asset: ${{ steps.meta.outputs.aab_asset }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -52,6 +53,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "setup_asset=${FUWA_SLUG}-${VERSION}-setup.exe" >> "$GITHUB_OUTPUT"
           echo "apk_asset=${FUWA_SLUG}-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          echo "aab_asset=${FUWA_SLUG}-${VERSION}.aab" >> "$GITHUB_OUTPUT"
 
           if [[ "${DRY_RUN}" != "true" ]] && gh release view "v${VERSION}" --repo "${FUWA_GH_REPO}" >/dev/null 2>&1; then
             echo "::error::GitHub release v${VERSION} already exists. Bump the version first."
@@ -317,11 +319,46 @@ jobs:
           fi
           echo 'APK certificate matches the latest published release.'
 
+      - name: Build signed release AAB
+        working-directory: app
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          npm run tauri android build -- --aab --target aarch64
+          UNSIGNED="$(find src-tauri/gen/android/app/build/outputs/bundle -name '*-unsigned.aab' -type f 2>/dev/null | head -1)"
+          if [[ -z "${UNSIGNED}" ]]; then
+            UNSIGNED="$(find src-tauri/gen/android/app/build/outputs -name '*.aab' -type f ! -name '*-signed*' | head -1)"
+          fi
+          if [[ -z "${UNSIGNED}" ]]; then
+            echo '::error::Unsigned AAB not found after android build.'
+            exit 1
+          fi
+          OUT="../release-staging/${{ needs.prepare.outputs.aab_asset }}"
+          mkdir -p ../release-staging
+          cp "${UNSIGNED}" "${OUT}.unsigned"
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore ../.ci-signing/keystore.jks \
+            -storepass "${ANDROID_KEYSTORE_PASSWORD}" \
+            -signedjar "${OUT}" \
+            "${OUT}.unsigned" \
+            "${ANDROID_KEY_ALIAS}"
+          jarsigner -verify "${OUT}"
+          rm -f "${OUT}.unsigned"
+
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: release-staging/${{ needs.prepare.outputs.apk_asset }}
+          if-no-files-found: error
+
+      - name: Upload Android AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: release-staging/${{ needs.prepare.outputs.aab_asset }}
           if-no-files-found: error
 
       - name: Remove signing material

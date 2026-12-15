@@ -3,6 +3,7 @@
 Releases live on GitHub under **Releases**, one per version tag (`v0.1.0`, `v0.2.0`, ...). Each one carries:
 
 - `fuwa-focus-<version>.apk` for Android
+- `fuwa-focus-<version>.aab` for Google Play (signed with the same upload keystore; see `docs/play-store.md`)
 - `fuwa-focus-<version>-setup.exe` for Windows
 - the notes for that version from `CHANGELOG.md`
 

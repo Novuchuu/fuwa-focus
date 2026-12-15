@@ -84,6 +84,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(UsageBridge.Bridge(this), "FuwaUsage")
     // The page's first picture is ready, so the opening screen can go (Launch.kt).
     webView.addJavascriptInterface(Launch.Bridge(this), "FuwaLaunch")
+    webView.addJavascriptInterface(ExactAlarm.Bridge(this), "FuwaExactAlarm")
   }
 }
 

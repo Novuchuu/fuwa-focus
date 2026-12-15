@@ -41,6 +41,22 @@ const drop = async (id: number) => {
   }
 };
 
+interface ExactAlarmBridge {
+  canSchedule(): boolean;
+}
+
+/** Android: exact alarms for timer notifications when the OS allows (USE_EXACT_ALARM / canScheduleExactAlarms). */
+function phoneExactAlarmOk(): boolean {
+  if (!onPhone()) return true;
+  const b = (globalThis as unknown as { FuwaExactAlarm?: ExactAlarmBridge }).FuwaExactAlarm;
+  if (!b) return true;
+  try {
+    return !!b.canSchedule();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Tell Android to post a notification when the running session ends. Android delivers it even while the
  * app is in the background or the screen is off, which a timer inside the page cannot do by itself.
@@ -49,8 +65,10 @@ export async function scheduleEnd(at: number, title: string, body: string): Prom
   if (!inApp() || !onPhone()) return;
   await drop(END_ID);
   try {
-    if (at > Date.now() + 1000 && (await isPermissionGranted()))
-      sendNotification({ id: END_ID, title, body, schedule: Schedule.at(new Date(at), false, true) });
+    if (at > Date.now() + 1000 && (await isPermissionGranted())) {
+      const allowWhileIdle = phoneExactAlarmOk();
+      sendNotification({ id: END_ID, title, body, schedule: Schedule.at(new Date(at), false, allowWhileIdle) });
+    }
   } catch {
     /* notifications are a convenience; the timer still works without them */
   }
@@ -310,13 +328,15 @@ export async function setReminder(on: boolean, time: string): Promise<void> {
   if (!on) return;
   const [hour, minute] = time.split(':').map(Number);
   try {
-    if (await isPermissionGranted())
+    if (await isPermissionGranted()) {
+      const allowWhileIdle = phoneExactAlarmOk();
       sendNotification({
         id: REMINDER_ID,
         title: 'Fuwa Focus',
         body: 'A few focused minutes today? Your habits are waiting.',
-        schedule: Schedule.interval({ hour, minute }, true)
+        schedule: Schedule.interval({ hour, minute }, allowWhileIdle)
       });
+    }
   } catch {
     /* see scheduleEnd */
   }
