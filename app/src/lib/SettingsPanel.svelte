@@ -21,6 +21,7 @@
   import SyncPage from '@fuwa/core/ui/SyncPage.svelte';
   import { focusSync } from './syncRun.svelte';
   import McpSettings from '@fuwa/core/ui/McpSettings.svelte';
+  import HubCommandsSettings from '@fuwa/core/ui/HubCommandsSettings.svelte';
   import PersonalizePage from './PersonalizePage.svelte';
   import { canSync } from './native';
   import { sync } from './syncRun.svelte';
@@ -416,6 +417,7 @@
     <img src={pose(S.look, 'reading')} alt="" width="96" height="96" />
     <p class="sub">Fuwa Focus {__APP_VERSION__}</p>
   </div>
+  <HubCommandsSettings />
   <div class="mcpHost">
     <McpSettings />
   </div>

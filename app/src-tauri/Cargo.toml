@@ -35,7 +35,7 @@ tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 # fuwa-focus://start?task=… opens the app on a task name (Windows and Android). Local only.
 tauri-plugin-deep-link = "2"
-# Saving, backups, people's files, and Wi-Fi sync. Shared crate, sibling of this repo.
+# Saving, backups, people's files, and Wi-Fi sync (fuwa-core 0.12.1, sibling of this repo).
 fuwa-core = { path = "../../../fuwa-core/rust" }
 # Copying a backup or notes (the app's own clipboard access, not the web view's).
 tauri-plugin-clipboard-manager = "2"

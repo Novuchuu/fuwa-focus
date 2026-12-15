@@ -25,6 +25,7 @@
   import { homeTaps, notebookGo, settingsGo } from '$lib/nav.svelte';
   import { updateInfo, updateStart, onPhone, appDrawn } from '$lib/native';
   import { flushSave } from '$lib/store.svelte';
+  import { startFocusHub } from '$lib/hubRun';
   import { compact } from '$lib/fmt';
   import Onboarding from '$lib/Onboarding.svelte';
   import { pose, loadMine, face } from '$lib/mine.svelte';
@@ -89,9 +90,11 @@
     syncServices = true;
     stopAutoSync = startAutoSync();
     catchUp();
+    const stopHub = startFocusHub();
     return () => {
       syncServices = false;
       stopAutoSync();
+      stopHub();
     };
   });
   let stopAutoSync = () => {};
