@@ -415,7 +415,7 @@ class NoteWidget : FuwaWidget() {
       val book = pick.optString("book")
       v.setTextViewText(R.id.w_title, "From your notebook" + if (book.isNotEmpty()) " · $book" else "")
       v.setTextViewText(R.id.w_text, pick.optString("text"))
-      v.setTextViewText(R.id.w_action, if (pick.optString("kind") == "question") "Did you find out? Tap to answer ›" else "Still true? Tap to look ›")
+      v.setTextViewText(R.id.w_action, if (pick.optString("kind") == "question") "Did you find out? Tap to answer ›" else "Tap to read ›")
     } else {
       v.setTextViewText(R.id.w_title, "Your notebook")
       v.setTextViewText(R.id.w_text, "Nothing to bring back today. Now and then, an older note shows up here.")

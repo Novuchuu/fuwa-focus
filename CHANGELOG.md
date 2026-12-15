@@ -3,6 +3,11 @@
 All notable changes to Fuwa Focus. Versions follow [semantic versioning](https://semver.org/);
 the newest release is at the top.
 
+## Unreleased
+
+### Changed
+- **Hana's daily note on the Notebook home is a reminder again.** Long notes expand when you tap them (or Read all), resurfaced notes no longer ask "Still how you see it?" with **Still true** / **Add to it**, and the header uses your relative time (for example "You wrote this a week ago 🌸"). Open questions still work as before.
+
 ## [0.10.3] - 2026-12-12
 
 ### Fixed
