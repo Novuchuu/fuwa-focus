@@ -277,6 +277,66 @@ fn update_info() -> fuwa_core::update::UpdateInfo {
     fuwa_core::update::info()
 }
 
+#[tauri::command]
+fn hub_write_command(app: String, name: String, json: String) -> Result<(), String> {
+    fuwa_core::hub::write_command(&app, &name, &json)
+}
+
+#[tauri::command]
+fn hub_inbox_list(app: String) -> Result<Vec<fuwa_core::hub::InboxFile>, String> {
+    fuwa_core::hub::inbox_list(&app)
+}
+
+#[tauri::command]
+fn hub_inbox_delete(app: String, name: String) -> Result<(), String> {
+    fuwa_core::hub::inbox_delete(&app, &name)
+}
+
+#[tauri::command]
+fn hub_inbox_reject(app: String, name: String, body: String, err: String) -> Result<(), String> {
+    fuwa_core::hub::inbox_reject(&app, &name, &body, &err)
+}
+
+#[tauri::command]
+fn hub_read_today(app: String) -> Result<Option<String>, String> {
+    fuwa_core::hub::read_today(&app)
+}
+
+#[tauri::command]
+fn hub_write_today(app: String, json: String) -> Result<(), String> {
+    fuwa_core::hub::write_today(&app, &json)
+}
+
+#[tauri::command]
+fn hub_commands_enabled(app: tauri::AppHandle) -> bool {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|d| fuwa_core::hub::hub_commands_enabled(&d))
+        .unwrap_or(true)
+}
+
+#[tauri::command]
+fn hub_set_commands_enabled(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fuwa_core::hub::set_hub_commands_enabled(&dir, on)
+}
+
+#[tauri::command]
+fn hub_seen_ids(app: tauri::AppHandle) -> Vec<String> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|d| fuwa_core::hub::hub_seen_ids(&d))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn hub_seen_add(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fuwa_core::hub::hub_seen_remember(&dir, &id)
+}
+
 /// Look for a signed GitHub release. Nothing is downloaded until [release_install], and only on Windows.
 #[tauri::command]
 async fn release_check(app: tauri::AppHandle) -> Result<Option<release::ReleaseOffer>, String> {
@@ -524,6 +584,16 @@ pub fn run() {
             front_app,
             update_info,
             update_start,
+            hub_write_command,
+            hub_inbox_list,
+            hub_inbox_delete,
+            hub_inbox_reject,
+            hub_read_today,
+            hub_write_today,
+            hub_commands_enabled,
+            hub_set_commands_enabled,
+            hub_seen_ids,
+            hub_seen_add,
             release_check,
             release_install,
             save_backup,

@@ -13,6 +13,25 @@ export function newTask(name: string, h: string, now = Date.now()): Task {
   return { id: 't' + now.toString(36) + Math.floor(Math.random() * 1296).toString(36), name: cleanName(name, NAME.habit), h, at: now, done: 0 };
 }
 
+/** Rename an open or done task (Hub inbox and edits). */
+export function renameTask(st: State, id: string, name: string): boolean {
+  const t = st.tasks.find((x) => x.id === id);
+  if (!t) return false;
+  const clean = cleanName(name, NAME.habit);
+  if (!clean) return false;
+  t.name = clean;
+  return true;
+}
+
+/** Add a task with a client-chosen id (Hub). Returns false if the id is taken. */
+export function addTaskWithId(st: State, id: string, name: string, h = '', now = Date.now()): boolean {
+  if (st.tasks.some((x) => x.id === id)) return false;
+  const clean = cleanName(name, NAME.habit);
+  if (!clean) return false;
+  st.tasks.push({ id, name: clean, h, at: now, done: 0 });
+  return true;
+}
+
 /** Tasks still to do, oldest first; and the finished ones, last finished first. */
 export const openTasks = (st: Pick<AppState, 'tasks'>): Task[] => st.tasks.filter((t) => !t.done);
 export const doneTasks = (st: Pick<AppState, 'tasks'>): Task[] => st.tasks.filter((t) => t.done).sort((a, b) => b.done - a.done);
