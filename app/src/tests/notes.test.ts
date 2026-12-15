@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { agoText, answered, answer, bookOf, bookParts, byDay, newNote, openQuestions, pickFor, questionsOf, reopen, search, snooze, thisWeek, KEEP_NOTES, NOTE_MAX } from '$lib/notes';
+import { agoText, answered, answer, bookOf, bookParts, byDay, newNote, openQuestions, pickFor, pickNoteLong, pickReminderLine, questionsOf, reopen, search, snooze, thisWeek, KEEP_NOTES, NOTE_MAX } from '$lib/notes';
 import { compact } from '$lib/fmt';
 import { sanitize } from '$lib/store.svelte';
 import { newHabit } from '$lib/habits';
@@ -97,6 +97,17 @@ describe("Hana's pick", () => {
     expect(agoText(3, '2026-11-16')).toBe('on Monday');
     expect(agoText(7, '2026-11-12')).toBe('a week ago');
     expect(agoText(30, '2026-10-20')).toBe('a month ago');
+  });
+
+  it('reminds without asking to re-confirm old notes', () => {
+    expect(pickReminderLine('again', 7, '2026-11-12')).toBe('You wrote this a week ago 🌸');
+    expect(pickReminderLine('question', 3, '2026-11-16')).toBe('You asked this on Monday.');
+  });
+
+  it('knows when a resurfaced note is longer than the pick card preview', () => {
+    expect(pickNoteLong('short')).toBe(false);
+    expect(pickNoteLong('x'.repeat(400))).toBe(true);
+    expect(pickNoteLong(Array.from({ length: 8 }, () => 'line').join('\n'))).toBe(true);
   });
 });
 

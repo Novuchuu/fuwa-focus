@@ -165,6 +165,23 @@ export function agoText(ago: number, d: string): string {
   return `${Math.round(ago / 30)} months ago`;
 }
 
+/** Lines shown before Hana's resurfaced note can expand. */
+export const PICK_CLAMP_LINES = 6;
+
+/** Whether the pick card should offer expand/collapse (approximate; matches MdView line-clamp). */
+export function pickNoteLong(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (t.split('\n').length > PICK_CLAMP_LINES) return true;
+  return t.length > PICK_CLAMP_LINES * 48;
+}
+
+/** Header on Hana's daily pick card (reminder, not a prompt to re-confirm). */
+export function pickReminderLine(kind: 'question' | 'again', ago: number, d: string): string {
+  const when = agoText(ago, d);
+  return kind === 'question' ? `You asked this ${when}.` : `You wrote this ${when} 🌸`;
+}
+
 /** Notes grouped by day, newest day first, keeping each day's order. */
 export function byDay(notes: Note[]): { d: string; notes: Note[] }[] {
   const out: { d: string; notes: Note[] }[] = [];

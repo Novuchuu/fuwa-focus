@@ -11,7 +11,7 @@
   import { dayDate } from './fmt';
   import { keyOf, addDays } from './together';
   import { day } from './dates';
-  import { newNote, bookOf, openQuestions, answered, thisWeek, bookParts, search, pickFor, agoText, byDay, NOTE_MAX, KEEP_NOTES, SNOOZE_DAYS, answer, snooze, isAnswered, hasOpenQuestion, questionsOf, type Q } from './notes';
+  import { newNote, bookOf, openQuestions, answered, thisWeek, bookParts, search, pickFor, pickReminderLine, pickNoteLong, PICK_CLAMP_LINES, byDay, NOTE_MAX, KEEP_NOTES, SNOOZE_DAYS, answer, snooze, isAnswered, hasOpenQuestion, questionsOf, type Q } from './notes';
   import { alive } from '@fuwa/core/merge';
   import { plainText } from './md';
   import { dropNoteFiles } from './mine.svelte';
@@ -52,8 +52,9 @@
   let justAnswered = $state<string[]>([]);
   let answering = $state('');
   let answerText = $state('');
-  let pickMode = $state<'' | 'answer' | 'add'>('');
+  let pickMode = $state<'' | 'answer'>('');
   let pickText = $state('');
+  let pickExpanded = $state(false);
   let undo = $state<{ id: string; n: Note } | null>(null);
   let focusId = $state('');
   let bookMenu = $state(false);
@@ -148,10 +149,17 @@
   const weekDays = $derived(byDay(week));
   const pick = $derived.by(() => {
     void clock.day;
-    /* At most one a day: once today's pick is dealt with, nothing else is offered until tomorrow. */
+    /* At most one note a day. Questions hide after you answer or snooze; resurfaced notes stay as a reminder. */
     if (S.pickDone.d === td) return null;
     return pickFor(S.notes, td);
   });
+  $effect(() => {
+    void pick?.note.id;
+    pickExpanded = false;
+  });
+  function togglePickExpand() {
+    pickExpanded = !pickExpanded;
+  }
 
   function goHome(v: View = { kind: 'home' }) {
     go(v);
@@ -252,10 +260,9 @@
     if (q) snooze(n, q.k, day(addDays(keyOf(td), SNOOZE_DAYS)));
     pickDone(n);
   }
-  function pickSave(n: Note, q?: Q) {
+  function pickSave(n: Note, q: Q) {
     const v = pickText.trim().slice(0, NOTE_MAX);
-    if (pickMode === 'answer' && q) answer(n, q.k, v);
-    else if (v) n.adds.push({ t: v, at: Date.now() });
+    answer(n, q.k, v);
     pickDone(n);
   }
 
@@ -443,20 +450,37 @@
 
     {#if pick}
       {@const n = pick.note}
+      {@const pickBody = pick.q ? pick.q.text + '?' : n.t}
+      {@const pickLong = pickNoteLong(pickBody)}
       <div class="card pick">
         <div class="hanaHead">
           <img src={face(S.look, 'joy')} alt="" width="44" height="44" />
           <p>
-            {#if pick.kind === 'question'}<b>You asked this {agoText(pick.ago, n.d)}.</b> Did you find out?{:else}<b>You wrote this {agoText(pick.ago, n.d)}.</b> Still how you see it?{/if}
+            <b>{pickReminderLine(pick.kind, pick.ago, n.d)}</b>{#if pick.kind === 'question'} Did you find out?{/if}
             <small>{nameOf(S.look)}</small>
           </p>
         </div>
-        <blockquote style="border-color:{bookColor(noteBook(n))}">{#if pick.q}{pick.q.text}?{:else}<MdView text={n.t} clamp={6} />{/if}</blockquote>
+        <div class="pickNoteWrap" class:expanded={pickExpanded || !pickLong}>
+          {#if pickLong}
+            <button type="button" class="pickNoteHit" aria-expanded={pickExpanded} onclick={togglePickExpand}>
+              <blockquote class="pickNote" style="border-color:{bookColor(noteBook(n))}">
+                {#if pick.q}<span class="pickQ" class:clamp={!pickExpanded}>{pick.q.text}?</span>{:else}<MdView text={n.t} clamp={pickExpanded ? 0 : PICK_CLAMP_LINES} />{/if}
+              </blockquote>
+            </button>
+          {:else}
+            <blockquote class="pickNote" style="border-color:{bookColor(noteBook(n))}">
+              {#if pick.q}{pick.q.text}?{:else}<MdView text={n.t} />{/if}
+            </blockquote>
+          {/if}
+        </div>
+        {#if pickLong}
+          <button type="button" class="pickToggle" aria-expanded={pickExpanded} onclick={togglePickExpand}>{pickExpanded ? 'Show less ⌃' : 'Read all ⌄'}</button>
+        {/if}
         {#if pickMode}
-          <label class="sub small" for="pickIn">{pickMode === 'answer' ? "What's the answer?" : 'Add to it'}</label>
+          <label class="sub small" for="pickIn">What's the answer?</label>
           <textarea id="pickIn" class="noteBox" maxlength={NOTE_MAX} bind:value={pickText}></textarea>
           <div class="row">
-            <button type="button" class="btn sm primary" disabled={pickMode === 'add' && !pickText.trim()} onclick={() => pickSave(n, pick.q)}>{pickMode === 'answer' ? (pickText.trim() ? 'Save answer' : 'Just mark answered') : 'Add'}</button>
+            <button type="button" class="btn sm primary" onclick={() => pick.q && pickSave(n, pick.q)}>{pickText.trim() ? 'Save answer' : 'Just mark answered'}</button>
             <button type="button" class="btn sm" onclick={() => (pickMode = '')}>Cancel</button>
           </div>
         {:else if pick.kind === 'question'}
@@ -466,11 +490,7 @@
             <button type="button" class="linkBtn push" onclick={() => openBook(noteBook(n), n.id)}>In {linkName(n)} ›</button>
           </div>
         {:else}
-          <div class="row">
-            <button type="button" class="btn sm primary" onclick={() => pickDone(n)}>Still true</button>
-            <button type="button" class="btn sm" onclick={() => { pickMode = 'add'; pickText = ''; }}>Add to it</button>
-            <button type="button" class="linkBtn push" onclick={() => openBook(noteBook(n), n.id)}>In {linkName(n)} ›</button>
-          </div>
+          <button type="button" class="linkBtn" onclick={() => openBook(noteBook(n), n.id)}>In {linkName(n)} ›</button>
         {/if}
       </div>
     {/if}
@@ -598,6 +618,16 @@
   .hanaHead p{margin:0;font-size:.9rem;line-height:1.45}
   .hanaHead small{display:block;color:var(--ink-soft);font-size:.74rem}
   blockquote{margin:0;padding-left:12px;border-left:3px solid;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+  .pickNoteWrap{--pick-clamp:6;overflow:hidden;max-height:calc(1.55em * var(--pick-clamp) + 4px);transition:max-height var(--pick-dur,.22s) ease}
+  .pickQ{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+  .pickQ.clamp{display:-webkit-box;-webkit-line-clamp:6;line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+  .pickNoteWrap.expanded{max-height:min(70vh,4000px)}
+  @media (prefers-reduced-motion:reduce){.pickNoteWrap{transition:none}}
+  .pickNoteHit{display:block;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+  .pickNoteHit:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  .pickNoteHit .pickNote{margin:0}
+  .pickToggle{align-self:flex-start;min-height:36px;padding:0 6px;border:0;background:none;color:var(--accent);font:inherit;font-size:.84rem;font-weight:500;cursor:pointer}
+  .pickToggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
   .qsHead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:4px}
   .qRow{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--rule)}
   .qLine{display:flex;align-items:center;gap:10px}
