@@ -18,7 +18,8 @@
   import StoragePage from './StoragePage.svelte';
   import LabsPage from './LabsPage.svelte';
   import AppIconPage from './AppIconPage.svelte';
-  import SyncPage from './SyncPage.svelte';
+  import SyncPage from '@fuwa/core/ui/SyncPage.svelte';
+  import { focusSync } from './syncRun.svelte';
   import McpSettings from '@fuwa/core/ui/McpSettings.svelte';
   import PersonalizePage from './PersonalizePage.svelte';
   import { canSync } from './native';
@@ -194,7 +195,7 @@
   {:else if sub === 'storage'}<StoragePage ontrash={() => open('trash')} />
   {:else if sub === 'labs'}<LabsPage />
   {:else if sub === 'icon'}<AppIconPage />
-  {:else if sub === 'sync'}<SyncPage />{/if}
+  {:else if sub === 'sync'}<SyncPage s={focusSync} appName="Fuwa Focus" what="Habits and notes stay on your devices. No account, and no server." />{/if}
   {:else}
   <h2>Settings</h2>
 

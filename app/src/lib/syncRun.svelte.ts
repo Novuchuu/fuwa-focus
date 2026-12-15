@@ -668,5 +668,6 @@ export const focusSync: Sync = {
   updateFromPhone,
   downloadRelease,
   saveInstallerForPc,
-  versionState: (p) => versionState(p)
+  versionState: (p) => versionState(p),
+  peerStatus: (p) => (sync.waiting.includes(p.id) ? 'First sync: tap Sync now' : undefined)
 };

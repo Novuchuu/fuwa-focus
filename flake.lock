@@ -26,11 +26,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796824946,
-        "narHash": "sha256-5lglz7mr+HGhbk4AxvVpqdPyQLnsrcXVa7niS0mNDpg=",
+        "lastModified": 1797326791,
+        "narHash": "sha256-VN3KJvULdQxwX9rutP7Nq2tU7h9LUHE69I6TU+Ohuc0=",
         "owner": "Novuchuu",
         "repo": "fuwa-core",
-        "rev": "3054a11a8a09e010b7ce8c120cbfd951d538e1aa",
+        "rev": "bfde01cd8d0a4b0caf6583fd1a98e5c3da0af00d",
         "type": "github"
       },
       "original": {

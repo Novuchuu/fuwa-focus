@@ -438,8 +438,9 @@ pub struct AwayState {
 #[tauri::command]
 pub fn sync_away(app: AppHandle) -> Result<AwayState, String> {
     let dir = sync_dir(&app)?;
-    let path = std::fs::read_to_string(dir.join("away.path")).unwrap_or_default();
-    let path = path.trim().to_string();
+    let path = fuwa_core::away::folder(&dir)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
     Ok(AwayState {
         on: fuwa_core::away::enabled(&dir),
         path,
