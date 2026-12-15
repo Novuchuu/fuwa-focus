@@ -3,7 +3,7 @@
   import { backStep } from './back.svelte';
   import { S, save, flushSave } from './store.svelte';
   import { homeTaps, settingsGo } from './nav.svelte';
-  import { inApp, onPhone, onDesktopApp, onWindowsApp, allowNotifications, setReminder, keepOnTop, openBackups, updateInfo, updateStart, pcAutostart, pcSetAutostart, pcCloseToTray, phoneMediaAllowed, phoneUsageAllowed, openPhoneMediaAccess, openPhoneUsageAccess, releaseCheck, releaseInstall, type UpdateInfo } from './native';
+  import { inApp, onPhone, onDesktopApp, onWindowsApp, allowNotifications, exactAlarmAllowed, openExactAlarmSettings, setReminder, keepOnTop, openBackups, updateInfo, updateStart, pcAutostart, pcSetAutostart, pcCloseToTray, phoneMediaAllowed, phoneUsageAllowed, openPhoneMediaAccess, openPhoneUsageAccess, releaseCheck, releaseInstall, type UpdateInfo } from './native';
   import { onMount, tick } from 'svelte';
   import { CHIMES, AMBIENTS, type ChimeId } from './sounds';
   import { ambientPlaying, playChime, startAmbient, wake } from './audio';
@@ -91,12 +91,15 @@
   const phoneShell = inApp() && onPhone();
   let mediaAccess = $state<boolean | null>(null);
   let usageAccess = $state<boolean | null>(null);
+  let exactAlarm = $state<boolean | null>(null);
   let mediaExplain = $state(false);
   let usageExplain = $state(false);
+  let exactAlarmExplain = $state(false);
   function refreshPhoneAccess() {
     if (!phoneShell) return;
     mediaAccess = phoneMediaAllowed();
     usageAccess = phoneUsageAllowed();
+    exactAlarm = exactAlarmAllowed();
   }
   /* Turning the switch on explains the permission. It does not open Android's page until the button is pressed. */
   function changeMusic() {
@@ -343,6 +346,17 @@
         <input type="time" aria-label="Reminder time" bind:value={S.remind.time} onchange={changeReminder} />
       </label>
       {#if remindMsg}<p class="sub msg">{remindMsg}</p>{/if}
+      {#if (S.remind.on || S.chime) && exactAlarm === false}
+        {#if exactAlarmExplain}
+          <p class="sub">For reminders and session-end alerts to land at the exact minute, Android needs permission for exact alarms. The focus timer still runs if you skip this.</p>
+          <div class="row">
+            <button class="btn sm" type="button" onclick={openExactAlarmSettings}>Allow exact alarms</button>
+            <button class="btn sm" type="button" onclick={() => (exactAlarmExplain = false)}>Not now</button>
+          </div>
+        {:else}
+          <button class="btn sm" type="button" onclick={() => (exactAlarmExplain = true)}>Improve reminder timing</button>
+        {/if}
+      {/if}
     </div>
   {/if}
 

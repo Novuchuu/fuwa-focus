@@ -20,8 +20,8 @@ The only network use is **optional sync between your own paired devices on your 
 | Permission | Why |
 | --- | --- |
 | **Notifications** | End-of-session alert and optional daily reminder at a time you pick |
-| **USE_EXACT_ALARM** (API 33+) | Lets scheduled session-end and reminder notifications fire on time for a timer app |
-| **SCHEDULE_EXACT_ALARM** (API 31–32 only) | Same on older Android versions where exact alarms can be revoked in system settings; the app falls back to inexact scheduling if needed |
+| **SCHEDULE_EXACT_ALARM** | Lets scheduled session-end and reminder notifications fire on time when you allow exact alarms in system settings; the app falls back to inexact scheduling if needed |
+| **POST_NOTIFICATIONS** (Android 13+) | Lock-screen timer, session-end chime, and daily reminder notifications — only after you turn those features on |
 | **RECORD_AUDIO / MODIFY_AUDIO_SETTINGS** | Optional ambient sounds during focus (only when you turn sound on) |
 | **INTERNET** | Loading app assets and opening links you tap in notes; not used for telemetry |
 | **CHANGE_WIFI_MULTICAST_STATE** | Finding your other paired Fuwa devices on the local network while the app is open |
