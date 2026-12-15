@@ -8,8 +8,9 @@
     <!-- Sync: hear "where are you?" broadcasts from the other devices on the Wi-Fi (MainActivity, while open). -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <!-- Fuwa Focus: end-of-session and daily reminders. Person can allow exact timing in system settings; app falls back to inexact delivery. -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Fuwa Focus: end-of-session and daily reminders on time (timer app). API 33+: USE_EXACT_ALARM; API 31–32: SCHEDULE_EXACT_ALARM. Inexact fallback if denied on 31–32. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- Android 13+: lock-screen timer and scheduled session reminders. Asked when the person turns those on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
