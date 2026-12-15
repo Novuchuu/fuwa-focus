@@ -1,6 +1,6 @@
 <script lang="ts">
   import { syncReadLink, syncPair } from './native';
-  import { sync, answerPair, refreshPeers, syncWith } from './syncRun.svelte';
+  import { sync, firstSync, answerPair, refreshPeers, syncWith } from './syncRun.svelte';
   import { compact } from './fmt';
 
   /*
@@ -48,27 +48,27 @@
   let keepApart = $state<string[]>([]);
   let combineMsg = $state('');
   async function combineAndSync() {
-    const c = sync.combine;
+    const c = firstSync.combine;
     if (!c) return;
     const pairs = Object.fromEntries(c.rows.filter((r) => !keepApart.includes(r.theirs)).map((r) => [r.theirs, r.mine]));
     combineMsg = '';
     try {
-      sync.combine = null;
+      firstSync.combine = null;
       await syncWith(c.id, { combine: pairs });
       keepApart = [];
     } catch (e) {
       combineMsg = (e as Error).message;
-      sync.combine = c;
+      firstSync.combine = c;
     }
   }
-  const toCombine = $derived(sync.combine ? sync.combine.rows.filter((r) => !keepApart.includes(r.theirs)).length : 0);
+  const toCombine = $derived(firstSync.combine ? firstSync.combine.rows.filter((r) => !keepApart.includes(r.theirs)).length : 0);
 </script>
 
-{#if sync.combine}
+{#if firstSync.combine}
   <div class="eSheetBack" role="presentation">
     <div class="eSheet sy left" role="dialog" aria-modal="true" aria-labelledby="syComb">
       <b id="syComb" class="big">These look like the same habit</b>
-      {#each sync.combine.rows as r (r.theirs)}
+      {#each firstSync.combine.rows as r (r.theirs)}
         <label class="pair">
           <span class="pTop"><input type="checkbox" checked={!keepApart.includes(r.theirs)} onchange={(e) => (keepApart = e.currentTarget.checked ? keepApart.filter((x) => x !== r.theirs) : [...keepApart, r.theirs])} /><b>{r.name}</b><span class="what">{keepApart.includes(r.theirs) ? 'Keep both' : 'Combine'}</span></span>
           <span class="sides"><span><small>This device</small>{r.mineSays}</span><span><small>Other device</small>{r.theirsSays}</span></span>
@@ -79,17 +79,17 @@
       <p class="sub small">Combined habits keep every session, note and chapter.</p>
     </div>
   </div>
-{:else if sync.result}
+{:else if firstSync.result}
   <div class="eSheetBack" role="presentation">
     <div class="eSheet sy" role="dialog" aria-modal="true" aria-labelledby="syDone">
       <span class="ic" aria-hidden="true">✿</span>
       <b id="syDone" class="big">All synced</b>
       <div class="rows">
-        <div><span>Petals</span><span><b>{compact(sync.result.petals)}</b><small>{compact(sync.result.mine)} + {compact(sync.result.theirs)}</small></span></div>
-        {#each sync.result.combined as name (name)}<div><span>{name}</span><span>combined</span></div>{/each}
-        {#each sync.result.apart as name (name)}<div><span>{name}</span><span>kept as two habits</span></div>{/each}
+        <div><span>Petals</span><span><b>{compact(firstSync.result.petals)}</b><small>{compact(firstSync.result.mine)} + {compact(firstSync.result.theirs)}</small></span></div>
+        {#each firstSync.result.combined as name (name)}<div><span>{name}</span><span>combined</span></div>{/each}
+        {#each firstSync.result.apart as name (name)}<div><span>{name}</span><span>kept as two habits</span></div>{/each}
       </div>
-      <button class="btn primary" type="button" onclick={() => (sync.result = null)}>Done</button>
+      <button class="btn primary" type="button" onclick={() => (firstSync.result = null)}>Done</button>
     </div>
   </div>
 {/if}

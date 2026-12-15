@@ -52,7 +52,7 @@ vi.mock('$lib/native', async (orig) => {
 const { S, sanitize, widgetSummary } = await import('$lib/store.svelte');
 const { baselineFrom } = await import('$lib/stamps');
 const { syncedPart } = await import('$lib/sync');
-const { syncWith, startSyncHost, sync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
+const { syncWith, startSyncHost, sync, firstSync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
 const { setMode, setStyle, startTicker, toggle } = await import('$lib/timer.svelte');
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
@@ -272,18 +272,18 @@ describe('a sync from the phone', () => {
     pc.data = pcState({ habits: [habit('pB', { name: 'Piano' })], petals: 200, sessions: [{ id: 's2', h: 'pB', at: 1_795_100_000_000, m: 40, added: false }] });
     expect(await syncWith('abcd')).toBe('ask');
     expect(pc.order).toEqual(['open', 'cancel']);
-    expect(sync.combine?.rows).toEqual([{ name: 'Piano', mine: 'pA', theirs: 'pB', mineSays: '1 session', theirsSays: '1 session' }]);
+    expect(firstSync.combine?.rows).toEqual([{ name: 'Piano', mine: 'pA', theirs: 'pB', mineSays: '1 session', theirsSays: '1 session' }]);
     /* Background syncs leave it for later. */
     pc.order = [];
     expect(await syncWith('abcd', { quiet: true })).toBe('skip');
-    expect(sync.waiting).toEqual(['abcd']);
+    expect(firstSync.waiting).toEqual(['abcd']);
     pc.order = [];
     expect(await syncWith('abcd', { combine: { pB: 'pA' } })).toBe('done');
     expect(S.habits.map((h) => h.id)).toEqual(['pA']);
     expect(S.sessions.map((x) => x.h)).toEqual(['pA', 'pA']);
     expect(S.petals).toBe(500);
-    expect(sync.result).toMatchObject({ petals: 500, mine: 300, theirs: 200, combined: ['Piano'], apart: [] });
-    expect(sync.waiting).toEqual([]);
+    expect(firstSync.result).toMatchObject({ petals: 500, mine: 300, theirs: 200, combined: ['Piano'], apart: [] });
+    expect(firstSync.waiting).toEqual([]);
   });
 });
 
