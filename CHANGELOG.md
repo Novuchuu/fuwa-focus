@@ -5,6 +5,9 @@ the newest release is at the top.
 
 ## Unreleased
 
+### Added
+- **First-run sync from your other device.** On a new install you can **Start fresh** (the guided setup), **Restore a backup**, or **Sync from my other device** before the main screen opens. Sync uses the same Wi‑Fi pairing as Settings and only lists other **Fuwa Focus** devices. Nothing is written to disk until you finish, so an empty install is not duplicated on sync.
+
 ### Changed
 - **Hana's daily note on the Notebook home is a reminder again.** Long notes expand when you tap them (or Read all), resurfaced notes no longer ask "Still how you see it?" with **Still true** / **Add to it**, and the header uses your relative time (for example "You wrote this a week ago 🌸"). Open questions still work as before.
 

@@ -3,6 +3,7 @@
   import '../app.css';
   import { onMount, tick } from 'svelte';
   import { S, save, storage, openStorage } from '$lib/store.svelte';
+  import { shouldAutoMarkNews } from '$lib/onboarding';
   import { loadDrafts } from '$lib/drafts.svelte';
   import { applySkin } from '$lib/appearance.svelte';
   import { startTicker, restoreRun, toggle, skip, T } from '$lib/timer.svelte';
@@ -75,6 +76,25 @@
   $effect(() => {
     if (offer && !onPhone()) updateInfo().then((u) => (canUpdate = !!u));
   });
+  /* Mark What's new seen only after onboarding, not while waiting for first sync. */
+  $effect.pre(() => {
+    if (storage.ready && shouldAutoMarkNews(S)) {
+      S.news = NEWS_VERSION;
+      save();
+    }
+  });
+  let syncServices = $state(false);
+  $effect(() => {
+    if (!storage.ready || !S.onboarded || !ready || syncServices) return;
+    syncServices = true;
+    stopAutoSync = startAutoSync();
+    catchUp();
+    return () => {
+      syncServices = false;
+      stopAutoSync();
+    };
+  });
+  let stopAutoSync = () => {};
   async function updateNow() {
     flushSave();
     if (!(await updateStart())) canUpdate = false;
@@ -208,10 +228,7 @@
       arrived();
       watchStartLinks(onStartLinks).then((stop) => (gone ? stop() : (stopLinks = stop)));
       startSyncHost().then((f) => (stopHost = f));
-      stopAuto = startAutoSync();
-      catchUp();
     }, ch ? 250 : 0);
-    let stopAuto = () => {};
     let stopHost = () => {};
     let stopLinks = () => {};
     window.addEventListener('keydown', onKey);
@@ -236,7 +253,7 @@
       ch?.close();
       stop();
       stopHost();
-      stopAuto();
+      stopAutoSync();
       stopLinks();
     };
   }

@@ -699,7 +699,7 @@ async function engine() {
     const pageErrors = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
     async function waitForShell() {
-      const hello = page.getByRole('button', { name: 'Nice to meet you!', exact: true });
+      const hello = page.getByRole('button', { name: 'Start fresh', exact: true });
       const habits = page.getByRole('button', { name: 'Habits', exact: true });
       const already = page.getByRole('heading', { name: 'Fuwa Focus is already open' });
       await Promise.race([
@@ -714,7 +714,7 @@ async function engine() {
     await page.goto(PAGE_URL, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 30000 }).catch(() => {});
     await waitForShell();
-    await page.getByRole('button', { name: 'Nice to meet you!', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByRole('button', { name: 'Start fresh', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
     const seeded = await page.evaluate(() => localStorage.getItem('fuwa-focus-v1') || '');
     if (seeded.includes('"onboarded":true')) throw new Error('isolated profile already finished onboarding. Launch must start from an empty data dir.');
     if ((await page.title()) !== TITLE) throw new Error(`document title is ${JSON.stringify(await page.title())}`);
@@ -722,7 +722,7 @@ async function engine() {
     if (here.hostname !== 'localhost' || here.port !== '1420') throw new Error(`landed on ${page.url()} instead of ${PAGE_URL}`);
     if (pageErrors.length) throw new Error(`page error: ${pageErrors.join('; ')}`);
     assertDaily(dailyBefore, 'ready');
-    const ready = 'Onboarding is usable: Nice to meet you! is visible, the document title is Fuwa Focus, and the isolated profile has not finished onboarding.';
+    const ready = 'Onboarding is usable: Start fresh is visible, the document title is Fuwa Focus, and the isolated profile has not finished onboarding.';
     const run = {
       pid: process.pid,
       vitePid: vite.pid,
