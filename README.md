@@ -1,5 +1,7 @@
 # Fuwa Focus
 
+Privacy: [PRIVACY.md](PRIVACY.md). Play Store build checklist: [docs/play-store.md](docs/play-store.md).
+
 A focus timer and habit tracker with a companion who reacts to your sessions.
 One codebase (`app/`) builds the Windows desktop app and the Android app.
 

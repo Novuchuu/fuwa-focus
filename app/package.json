@@ -13,6 +13,7 @@
     "build:syncd": "node scripts/stage-syncd.mjs prepare && cargo build --release --bin fuwa-syncd --manifest-path src-tauri/Cargo.toml && node scripts/stage-syncd.mjs",
     "tauri": "node scripts/tauri-with-syncd.mjs",
     "desktop": "npm run tauri build",
+    "android:aab": "npm run tauri android build -- --aab --target aarch64",
     "test": "vitest run && vitest run --config vitest.ui.config.js",
     "guard": "node scripts/guard.mjs",
     "verify": "npm run guard && npm run check && npm test && npm run build",
