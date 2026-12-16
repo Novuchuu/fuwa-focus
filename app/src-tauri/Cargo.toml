@@ -77,6 +77,7 @@ path = "src/bin/fuwa-syncd.rs"
 # Computers only: one copy of the app at a time (a second start brings the open window forward).
 # Windows updates from GitHub Releases use the Tauri updater (signature check). Android does not.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+rfd = "0.15"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-updater = { version = "2", optional = true }
 url = "2"
