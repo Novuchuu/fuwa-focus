@@ -5,6 +5,10 @@ the newest release is at the top.
 
 ## Unreleased
 
+## [0.10.7] - 2026-12-16
+
+- **Fixed: the app closed a few seconds after opening on Android when the away folder was on.** A problem with the chosen folder (for example a Google Drive folder) could close the app. Now the app stays open, and the away folder just reports that it could not be used (fuwa-core#63).
+
 ## [0.10.6] - 2026-12-16
 
 - **The away folder now actually syncs.** It writes after every save, after syncing on your Wi-Fi, every few minutes, and as soon as you pick the folder. Everything is encrypted before it leaves your device.
