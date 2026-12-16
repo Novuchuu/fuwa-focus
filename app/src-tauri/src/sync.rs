@@ -438,9 +438,7 @@ pub struct AwayState {
 #[tauri::command]
 pub fn sync_away(app: AppHandle) -> Result<AwayState, String> {
     let dir = sync_dir(&app)?;
-    let path = fuwa_core::away::folder(&dir)
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let path = fuwa_core::away::folder_label(&dir);
     Ok(AwayState {
         on: fuwa_core::away::enabled(&dir),
         path,
@@ -474,6 +472,46 @@ pub fn sync_away_publish(app: AppHandle, data: String) -> Result<(), String> {
     let dir = sync_dir(&app)?;
     let id = p2p::keys(&dir)?.id();
     fuwa_core::away::publish(&dir, &id, data.as_bytes())
+}
+
+#[tauri::command]
+pub fn sync_pick_away_folder(_app: AppHandle) -> Result<Option<String>, String> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = _app;
+        Err("Pick the folder from the Sync page.".into())
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        Ok(rfd::FileDialog::new()
+            .set_title("Away folder")
+            .pick_folder()
+            .map(|p| p.to_string_lossy().into_owned()))
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct AwayKeyExport {
+    text: String,
+    qr: String,
+}
+
+#[tauri::command]
+pub fn sync_away_key_export(app: AppHandle, passphrase: String) -> Result<AwayKeyExport, String> {
+    let dir = sync_dir(&app)?;
+    let text = fuwa_core::away::export_key_code(&dir, &passphrase)?;
+    let qr = fuwa_core::away::key_export_qr(&text)?;
+    Ok(AwayKeyExport { text, qr })
+}
+
+#[tauri::command]
+pub fn sync_away_key_import(app: AppHandle, passphrase: String, text: String) -> Result<(), String> {
+    fuwa_core::away::import_key_code(&sync_dir(&app)?, &passphrase, &text)
+}
+
+#[tauri::command]
+pub fn sync_away_snapshots(app: AppHandle, keep: usize) -> Result<(), String> {
+    fuwa_core::away::set_snapshot_keep(&sync_dir(&app)?, keep)
 }
 
 /// Ask Android to schedule or cancel the inexact Wi-Fi alarm. No notification.
