@@ -9,6 +9,7 @@
     "core:default",
     "notification:default",
     "clipboard-manager:allow-write-text",
+    "dialog:default",
     "deep-link:default",
     {
       "identifier": "opener:allow-open-url",

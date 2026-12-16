@@ -42,9 +42,6 @@ import {
   syncSetName,
   deviceName,
   onSyncEvent,
-  syncAway,
-  syncAwayCollect,
-  syncAwayPublish,
   backgroundDue,
   clearBackgroundDue,
   syncSetBackground,
@@ -201,29 +198,7 @@ function noteCame(id: string, before: SyncData, after: SyncData): void {
 }
 
 async function tryAway(id: string): Promise<boolean> {
-  const state = await syncAway().catch(() => ({ on: false, path: '' }));
-  if (!state.on) return false;
-  const parts = await syncAwayCollect().catch(() => [] as { id: string; data: string }[]);
-  if (!parts.length) return false;
-  const before = syncedPart(snapshot());
-  let merged = before;
-  let used = 0;
-  for (const part of parts) {
-    try {
-      merged = merge(null, merged, clean(part.data));
-      used += 1;
-    } catch {
-      /* not this app's document */
-    }
-  }
-  if (!used) return false;
-  maybeSnapshot(id, before, merged);
-  apply(merged);
-  noteCame(id, before, merged);
-  if (!(await saveNow())) throw new Error("Synced, but this device couldn't save. Free up some space.");
-  await syncAwayPublish(JSON.stringify(merged)).catch(() => {});
-  logNote(id, 'ok', `Synced with ${peerName(id)} from the folder.`);
-  return true;
+  return engine.mergeAwayFromFolder(id);
 }
 
 /**
@@ -249,6 +224,7 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
         sync.msg = '';
         return 'done';
       }
+      void engine.publishAwayNow();
       throw e;
     }
     let merged: SyncData;
@@ -299,6 +275,8 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
     if (files) await loadMine();
     sync.msg = '';
     logNote(id, 'ok', `Synced with ${peerName(id)}.`);
+    engine.scheduleAwayPublish();
+    void engine.awayFolderTick();
     firstSync.waiting = firstSync.waiting.filter((x) => x !== id);
     if (first)
       firstSync.result = {
@@ -316,6 +294,7 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
   } finally {
     sync.busy = '';
     await refreshPeers();
+    void engine.awayFolderTick();
   }
 }
 
@@ -334,6 +313,7 @@ export async function autoSyncNow(): Promise<void> {
       /* not home, or the PC's app is closed */
     }
   }
+  await engine.awayFolderTick();
 }
 
 export function startAutoSync(): () => void {
@@ -341,6 +321,7 @@ export function startAutoSync(): () => void {
   const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
   const every = setInterval(() => visible() && autoSyncNow(), 3 * 60_000);
   let soon: ReturnType<typeof setTimeout> | null = null;
+  const stopAwaySave = onChange(() => engine.scheduleAwayPublish());
   const stopHook = onChange(() => {
     if (!sync.auto || !sync.peers.length) return;
     if (soon) clearTimeout(soon);
@@ -356,6 +337,7 @@ export function startAutoSync(): () => void {
     clearInterval(every);
     if (soon) clearTimeout(soon);
     stopHook();
+    stopAwaySave();
   };
 }
 
@@ -390,6 +372,7 @@ export async function catchUp(): Promise<void> {
     }
   }
   clearBackgroundDue();
+  await engine.awayFolderTick();
 }
 
 if (typeof window !== 'undefined') {
