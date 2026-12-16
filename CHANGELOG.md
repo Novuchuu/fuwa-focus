@@ -5,6 +5,10 @@ the newest release is at the top.
 
 ## Unreleased
 
+## [0.10.8] - 2026-12-16
+
+- **Away folder on Android with Google Drive.** The folder is written in a way Google Drive accepts, and if it still can't be written, the Sync status now shows the real reason instead of "unknown error". If it says the folder permission was lost, pick the folder again (fuwa-core#65).
+
 ## [0.10.7] - 2026-12-16
 
 - **Fixed: the app closed a few seconds after opening on Android when the away folder was on.** A problem with the chosen folder (for example a Google Drive folder) could close the app. Now the app stays open, and the away folder just reports that it could not be used (fuwa-core#63).
