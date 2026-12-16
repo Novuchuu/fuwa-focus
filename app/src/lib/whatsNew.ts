@@ -11,6 +11,13 @@ export interface NewsItem {
 
 export const NEWS: { v: string; items: NewsItem[] }[] = [
   {
+    v: '0.10.4',
+    items: [
+      { icon: '🏠', title: 'Fuwa Hub', text: 'Fuwa Hub on your PC can start a session and see today. It stays on your devices.' },
+      { icon: '⏰', title: 'On time', text: 'Timers and reminders use exact alarms on Android, with a fallback.' }
+    ]
+  },
+  {
     v: '0.10.3',
     items: [
       { icon: '🔗', title: 'Pairing finds the right address', text: 'On a computer with Docker or virtual machines, the pairing code now uses your real home network address, so your phone can connect and sync.' }
