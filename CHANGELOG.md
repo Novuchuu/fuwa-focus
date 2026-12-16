@@ -5,11 +5,18 @@ the newest release is at the top.
 
 ## Unreleased
 
+## [0.10.4] - 2026-12-15
+
 ### Added
 - **First-run sync from your other device.** On a new install you can **Start fresh** (the guided setup), **Restore a backup**, or **Sync from my other device** before the main screen opens. Sync uses the same Wi‑Fi pairing as Settings and only lists other **Fuwa Focus** devices. Nothing is written to disk until you finish, so an empty install is not duplicated on sync.
 
 ### Changed
 - **Hana's daily note on the Notebook home is a reminder again.** Long notes expand when you tap them (or Read all), resurfaced notes no longer ask "Still how you see it?" with **Still true** / **Add to it**, and the header uses your relative time (for example "You wrote this a week ago 🌸"). Open questions still work as before.
+
+### Sideload and Hub
+- **Fuwa Hub.** Fuwa Hub on your PC can start sessions and read today's summary through a local command inbox (fuwa-core 0.12.1). Nothing leaves your devices, and you can turn it off in Settings.
+- **Android (sideload APK only, no Play Store).** Permissions reviewed for sideloading: notifications are asked for on Android 13+, and background sync declares network-state access. Reminders use exact alarms (USE_EXACT_ALARM), with an inexact fallback if exact alarms are unavailable.
+- Background sync is on by default when you already have paired devices.
 
 ## [0.10.3] - 2026-12-12
 
