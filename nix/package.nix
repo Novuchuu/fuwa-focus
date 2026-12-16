@@ -78,6 +78,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   preBuild = ''
     runHook preBuildSyncd
+    # Vite resolves @fuwa/core from ../../fuwa-core/src; peer deps live in the app lock (GitHub CI runs npm ci in both trees).
+    chmod u+w ../../fuwa-core
+    ln -sfn "$(pwd)/node_modules" ../../fuwa-core/node_modules
   '';
 
   preBuildSyncd = ''
