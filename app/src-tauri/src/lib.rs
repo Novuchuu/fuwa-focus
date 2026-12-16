@@ -491,6 +491,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         // Listen for paired devices (only once one is paired; see sync.rs). Phones too, for phone-to-phone sync.
         .setup(|app| {
             // Local MCP, desktop only, after configure. Off until Settings turns it on. Listens on 127.0.0.1.
@@ -556,6 +557,7 @@ pub fn run() {
             sync::sync_away_key_export,
             sync::sync_away_key_import,
             sync::sync_away_snapshots,
+            sync::sync_away_foreign,
             sync_history,
             mcp_status,
             mcp_set,
