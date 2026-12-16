@@ -5,6 +5,13 @@ the newest release is at the top.
 
 ## Unreleased
 
+## [0.10.6] - 2026-12-16
+
+- **The away folder now actually syncs.** It writes after every save, after syncing on your Wi-Fi, every few minutes, and as soon as you pick the folder. Everything is encrypted before it leaves your device.
+- **One Fuwa folder for every app.** Pick your Drive "Fuwa" folder once, and each app uses its own subfolder (focus, plan, note, cards).
+- **Choose folder on PC.** There is a "Choose folder" button on the computer now.
+- **Same key code on both devices.** Export the code on one device and import it on the other, with the same passphrase.
+
 ## [0.10.5] - 2026-12-15
 
 - **Away folder, optional and off by default.** Pick a folder, for example one in Google Drive, and your devices can sync through it when they are not on the same Wi‑Fi. Everything is encrypted on your device before it is written to the folder, so the folder only ever holds encrypted files. To add a new device, export the key code on a device that already uses the folder and enter it on the new one (core 0.12.1, fuwa-core#58).
