@@ -23,3 +23,6 @@
 # Rust calls these from sync.rs via JNI; R8 must not strip or rename them.
 -keep class app.fuwa.core.BackgroundSync { *; }
 -keep class app.fuwa.core.BackgroundSync$Tick { *; }
+
+# fuwa-core away folder: Rust calls AwayFolder static methods over JNI by name; R8 must not strip or rename them.
+-keep class app.fuwa.core.AwayFolder { *; }
