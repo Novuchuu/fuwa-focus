@@ -867,18 +867,7 @@ export async function syncForget(id: string): Promise<void> {
   await invoke('sync_forget', { id });
 }
 
-/** PC: start pairing. Throws a message fit to show. */
-export async function syncOffer(): Promise<PairOffer> {
-  try {
-    return await invoke<PairOffer>('sync_offer');
-  } catch (e) {
-    throw msg(e, "Couldn't start pairing.");
-  }
-}
-
-export function syncOfferCancel(): void {
-  if (canSync()) invoke('sync_offer_cancel').catch(() => {});
-}
+export { syncOffer, syncOfferCancel, syncPair, syncPairAt } from '@fuwa/core/native';
 
 /** PC: answer the app's sync questions ("pair", "begin", "merged"). */
 /** Phone: tell the native side what this phone is called, for the devices it pairs and syncs with. */
@@ -902,16 +891,6 @@ export async function syncReadLink(link: string): Promise<{ name: string; kind?:
     return await invoke<{ name: string; kind?: string } | null>('sync_read_link', { link });
   } catch {
     return null;
-  }
-}
-
-/** Phone: pair from a scanned link, or from the 6 digits. Waits for the PC to say yes. Throws a message fit to show. */
-export async function syncPair(how: { link: string } | { code: string }): Promise<SyncPeer> {
-  const name = deviceName();
-  try {
-    return 'link' in how ? await invoke<SyncPeer>('sync_pair_link', { link: how.link, name }) : await invoke<SyncPeer>('sync_pair_code', { code: how.code, name });
-  } catch (e) {
-    throw msg(e, "Couldn't pair.");
   }
 }
 
@@ -993,15 +972,6 @@ export async function syncRememberDirect(host: string): Promise<'ok' | 'missing'
     return 'ok';
   } catch {
     return 'missing';
-  }
-}
-
-/** Pair at an address the person typed, with the 6-digit code. */
-export async function syncPairAt(host: string, code: string): Promise<SyncPeer> {
-  try {
-    return await invoke<SyncPeer>('sync_pair_at', { host, code, name: deviceName() });
-  } catch (e) {
-    throw msg(e, "Couldn't pair at that address.");
   }
 }
 

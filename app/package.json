@@ -1,6 +1,6 @@
 {
   "name": "fuwa-focus",
-  "version": "0.10.8",
+  "version": "0.10.9",
   "description": "A soft, floral focus timer and habit tracker.",
   "type": "module",
   "scripts": {
