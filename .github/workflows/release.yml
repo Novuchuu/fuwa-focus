@@ -304,7 +304,7 @@ jobs:
           echo "New APK certificate SHA-256 fingerprint recorded (not printing full value)."
 
           REF_DIR="$(mktemp -d)"
-          trap 'rm -rf "${REF_DIR}" .ci-signing' EXIT
+          trap 'rm -rf "${REF_DIR}"' EXIT
 
           if ! gh release download --repo "${FUWA_GH_REPO}" --pattern '*.apk' --dir "${REF_DIR}" 2>/dev/null; then
             echo '::error::Could not download a reference APK from an existing GitHub release for certificate comparison.'
