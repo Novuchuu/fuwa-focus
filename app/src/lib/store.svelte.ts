@@ -699,6 +699,36 @@ export const WIDGET_ROOM = 15 * 1024;
  */
 const SAVE_WAIT = 300;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let persistPaused = 0;
+let persistMediaHold = 0;
+let pendingFlush = false;
+
+function tryPendingFlush(): void {
+  if (pendingFlush && persistMediaHold === 0) {
+    pendingFlush = false;
+    void saveNow();
+  }
+}
+
+/** Hold off disk writes until backup media is restored. Call mediaReady() after media, then end() and saveNow(true). */
+export function pausePersist(): { end: () => void; mediaReady: () => void } {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  persistPaused++;
+  persistMediaHold++;
+  return {
+    mediaReady: () => {
+      persistMediaHold = Math.max(0, persistMediaHold - 1);
+      tryPendingFlush();
+    },
+    end: () => {
+      persistPaused = Math.max(0, persistPaused - 1);
+      tryPendingFlush();
+    }
+  };
+}
 
 /*
  * Where the data lives. In the app (Android and desktop) it is a file in the app's own private folder.
@@ -832,19 +862,35 @@ function tidyNames(): void {
   if (S.you !== cleanName(S.you, NAME.short)) S.you = cleanName(S.you, NAME.short);
 }
 
-export function save(): void {
+function persistBlocked(): boolean {
+  return persistMediaHold > 0;
+}
+
+function beforeSave(): void {
   if (!storage.ready || !storage.mayPersist) return;
   tidyNames();
   for (const f of changeHooks) f();
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(flushSave, SAVE_WAIT);
-  /* Both of these already wait and batch on their own. */
   pushWidget(widgetSummary);
   pushBackup(() => ({ day: today(), data: exportBackup() }));
 }
 
+export function save(): void {
+  if (!storage.ready || !storage.mayPersist || persistBlocked()) return;
+  beforeSave();
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, SAVE_WAIT);
+}
+
 /** Write any change still waiting, now. Called when the app is hidden or closed, and before reading the saved copy. */
 export function flushSave(): void {
+  if (persistBlocked()) {
+    pendingFlush = true;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    return;
+  }
   if (!saveTimer) return;
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -852,12 +898,17 @@ export function flushSave(): void {
 }
 
 /** Write everything now and wait until it's saved (sync needs both devices to have saved before moving on). */
-export async function saveNow(): Promise<boolean> {
+export async function saveNow(afterRestore = false): Promise<boolean> {
+  if (persistBlocked()) return false;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
+  pendingFlush = false;
+  if (afterRestore && storage.ready && storage.mayPersist) {
+    tidyNames();
+    for (const f of changeHooks) f();
+    pushBackup(() => ({ day: today(), data: exportBackup() }));
+  }
   write();
-  /* The home-screen file too, so a sync (or a midnight finish in the middle of one) doesn't leave the widgets
-     on the previous summary. pushWidget waits and then reads the state as it is, which is this result. */
   pushWidget(widgetSummary);
   await queue;
   return storage.ready && !storage.failed;

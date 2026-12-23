@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { S, exportBackup, parseBackup, restoreBackup } from './store.svelte';
+  import { S, exportBackup, parseBackup, restoreBackup, pausePersist, saveNow } from './store.svelte';
   import { setMode } from './timer.svelte';
   import { copyText, fileWays, saveFile, sendFile, showSaved, onDesktopApp } from './native';
   import { packBackup, mediaSize, videoSize, readBackupFile, restoreMedia, sizeText, BACKUP_MEDIA_MAX } from './share';
@@ -73,10 +73,17 @@
     if (!found) return;
     const { state, media } = found;
     found = null;
-    restoreBackup(state);
-    setMode('focus');
-    const n = Object.keys(media).length ? await restoreMedia(media) : 0;
-    msg = 'Restored.' + (n ? ' ' + n + (n === 1 ? ' picture or sound' : ' pictures and sounds') + ' came back too.' : '');
+    const persist = pausePersist();
+    try {
+      restoreBackup(state);
+      setMode('focus');
+      const n = Object.keys(media).length ? await restoreMedia(media) : 0;
+      msg = 'Restored.' + (n ? ' ' + n + (n === 1 ? ' picture or sound' : ' pictures and sounds') + ' came back too.' : '');
+    } finally {
+      persist.mediaReady();
+      persist.end();
+      await saveNow(true);
+    }
   }
   const mediaIn = (f: { media: Record<string, unknown> }) => Object.keys(f.media).length;
 

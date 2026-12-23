@@ -6,11 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.widget.RemoteViews
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import org.json.JSONObject
 
 /**
  * Home-screen widget: today's focused minutes and the first few habits. Tapping it opens the app.
@@ -43,20 +38,16 @@ class FocusWidget : AppWidgetProvider() {
       var summary = "Tap to start a session"
       var lines = ""
       try {
-        val file = File(context.dataDir, "widget.json")
-        if (file.exists()) {
-          val json = JSONObject(file.readText())
-          // A summary written on an earlier day still lists the habits, but nothing counts as done today.
-          val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-          val fresh = json.optString("d") == today
-          val minutes = if (fresh) json.optInt("min", 0) else 0
+        val json = FuwaWidgets.read(context)
+        if (json != null) {
+          val minutes = json.optInt("min", 0)
           summary = "Today: $minutes min focused"
           val habits = json.optJSONArray("habits")
           if (habits != null) {
             val text = StringBuilder()
             for (i in 0 until minOf(habits.length(), 5)) {
               val habit = habits.optJSONObject(i) ?: continue
-              val done = fresh && habit.optBoolean("done", false)
+              val done = habit.optBoolean("done", false)
               if (text.isNotEmpty()) text.append('\n')
               text.append(if (done) "● " else "○ ").append(habit.optString("name"))
             }
