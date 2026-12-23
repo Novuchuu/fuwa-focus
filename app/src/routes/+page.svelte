@@ -1,7 +1,7 @@
 <script lang="ts">
   import { backStep } from '$lib/back.svelte';
   import '../app.css';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { S, save, storage, openStorage } from '$lib/store.svelte';
   import { shouldAutoMarkNews } from '$lib/onboarding';
   import { loadDrafts } from '$lib/drafts.svelte';
@@ -88,9 +88,12 @@
   $effect(() => {
     if (!storage.ready || !S.onboarded || !ready || syncServices) return;
     syncServices = true;
-    stopAutoSync = startAutoSync();
-    catchUp();
-    const stopHub = startFocusHub();
+    let stopHub = () => {};
+    untrack(() => {
+      stopAutoSync = startAutoSync();
+      catchUp();
+      stopHub = startFocusHub();
+    });
     return () => {
       syncServices = false;
       stopAutoSync();
