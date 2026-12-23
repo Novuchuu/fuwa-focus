@@ -299,6 +299,15 @@ export function titleText(): string {
   return clockText(shown()) + ' ' + what + (endAt === null ? ' (paused)' : '') + ' · Fuwa Focus';
 }
 
+/** Main start / pause / resume control on the Timer screen. */
+export function toggleActionLabel(plainMin: number): string {
+  const idleFocus = T.mode === 'focus' && !T.running && !T.began;
+  if (S.style === 'timer' && idleFocus) return `Start ${plainMin} min`;
+  if (T.running) return 'Pause';
+  if (T.left < total()) return 'Resume';
+  return 'Start';
+}
+
 function tick(): void {
   syncDay();
   step();
@@ -342,7 +351,8 @@ export function restoreRun(): void {
   T.left = Math.min(S.run.left, total());
   T.running = S.run.running;
   endAt = S.run.running ? S.run.endAt : null;
-  T.began = endAt !== null;
+  /* Paused sessions save endAt null but still have time left on the clock. */
+  T.began = endAt !== null || (S.run.mode === 'focus' && S.run.left < total());
 }
 
 /** Starts the clock ticking, first putting it back where it was saved (the page has done that already, so it passes false). */
