@@ -201,6 +201,11 @@ async function tryAway(id: string): Promise<boolean> {
   return engine.mergeAwayFromFolder(id);
 }
 
+function afterLanSync(): void {
+  engine.scheduleAwayPublish();
+  void engine.awayFolderTick();
+}
+
 /**
  * Sync with one paired device. Returns 'ask' when same-named habits need combining; `quiet` defers that
  * to when the person is in the app.
@@ -275,8 +280,7 @@ export async function syncWith(id: string, opts: { combine?: Record<string, stri
     if (files) await loadMine();
     sync.msg = '';
     logNote(id, 'ok', `Synced with ${peerName(id)}.`);
-    engine.scheduleAwayPublish();
-    void engine.awayFolderTick();
+    afterLanSync();
     firstSync.waiting = firstSync.waiting.filter((x) => x !== id);
     if (first)
       firstSync.result = {
@@ -317,28 +321,36 @@ export async function autoSyncNow(): Promise<void> {
 }
 
 export function startAutoSync(): () => void {
-  if (!canSync() || onDesktopApp()) return () => {};
+  if (!canSync()) return () => {};
   const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
-  const every = setInterval(() => visible() && autoSyncNow(), 3 * 60_000);
-  let soon: ReturnType<typeof setTimeout> | null = null;
   const stopAwaySave = onChange(() => engine.scheduleAwayPublish());
-  const stopHook = onChange(() => {
-    if (!sync.auto || !sync.peers.length) return;
-    if (soon) clearTimeout(soon);
-    soon = setTimeout(() => {
-      soon = null;
-      if (visible() && !sync.busy && Date.now() - lastAuto > 30_000) {
-        lastAuto = 0;
-        autoSyncNow();
-      }
-    }, 20_000);
-  });
-  return () => {
-    clearInterval(every);
-    if (soon) clearTimeout(soon);
-    stopHook();
-    stopAwaySave();
-  };
+  const cleanups: Array<() => void> = [stopAwaySave];
+  if (onDesktopApp()) {
+    const everyAway = setInterval(() => visible() && void engine.awayFolderTick(), 3 * 60_000);
+    setTimeout(() => void engine.awayFolderTick(), 1500);
+    cleanups.push(() => clearInterval(everyAway));
+  } else {
+    const every = setInterval(() => visible() && autoSyncNow(), 3 * 60_000);
+    let soon: ReturnType<typeof setTimeout> | null = null;
+    const stopHook = onChange(() => {
+      if (!sync.auto || !sync.peers.length) return;
+      if (soon) clearTimeout(soon);
+      soon = setTimeout(() => {
+        soon = null;
+        if (visible() && !sync.busy && Date.now() - lastAuto > 30_000) {
+          lastAuto = 0;
+          autoSyncNow();
+        }
+      }, 20_000);
+    });
+    setTimeout(() => void autoSyncNow(), 1500);
+    cleanups.push(() => {
+      clearInterval(every);
+      if (soon) clearTimeout(soon);
+      stopHook();
+    });
+  }
+  return () => cleanups.forEach((f) => f());
 }
 
 export async function setBackground(on: boolean): Promise<void> {
@@ -361,17 +373,18 @@ export async function setBackground(on: boolean): Promise<void> {
 
 export async function catchUp(): Promise<void> {
   if (!canSync() || sync.busy) return;
-  if (!backgroundDue()) return;
-  await refreshPeers();
-  for (const p of sync.peers) {
-    if (versionState(p) === 'update-me' || versionState(p) === 'update-them') continue;
-    try {
-      await syncWith(p.id, { quiet: true });
-    } catch {
-      /* not home */
+  if (backgroundDue()) {
+    await refreshPeers();
+    for (const p of sync.peers) {
+      if (versionState(p) === 'update-me' || versionState(p) === 'update-them') continue;
+      try {
+        await syncWith(p.id, { quiet: true });
+      } catch {
+        /* not home */
+      }
     }
+    clearBackgroundDue();
   }
-  clearBackgroundDue();
   await engine.awayFolderTick();
 }
 
@@ -471,6 +484,7 @@ export async function startSyncHost(): Promise<() => void> {
         noteCame(String(p.id), before, applied);
         const saved = await saveNow();
         if (saved && !retry) logNote(String(p.id), 'ok', `Synced with ${peerName(String(p.id))}.`);
+        if (saved) afterLanSync();
         syncReply('merged', saved ? 'ok' : '');
       } catch {
         logNote(String(p.id), 'fail', "The sync didn't finish.");

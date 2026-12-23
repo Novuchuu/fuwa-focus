@@ -15,6 +15,25 @@ const pc = vi.hoisted(() => ({
   replies: [] as [string, string][]
 }));
 
+const away = vi.hoisted(() => ({
+  on: false,
+  collect: [] as { id: string; data: string }[],
+  published: [] as string[]
+}));
+
+vi.mock('../../../../fuwa-core/src/native', async (orig) => {
+  const real = await orig<typeof import('../../../../fuwa-core/src/native')>();
+  return {
+    ...real,
+    canSync: () => true,
+    syncAway: async () => ({ on: away.on, path: away.on ? '/tmp/fuwa-away' : '' }),
+    syncAwayCollect: async () => away.collect,
+    syncAwayPublish: async (data: string) => {
+      away.published.push(data);
+    }
+  };
+});
+
 vi.mock('$lib/native', async (orig) => {
   const real = await orig<typeof import('$lib/native')>();
   return {
@@ -52,7 +71,7 @@ vi.mock('$lib/native', async (orig) => {
 const { S, sanitize, widgetSummary } = await import('$lib/store.svelte');
 const { baselineFrom } = await import('$lib/stamps');
 const { syncedPart } = await import('$lib/sync');
-const { syncWith, startSyncHost, sync, firstSync, newerVersion, versionState, newestElsewhere, olderElsewhere } = await import('$lib/syncRun.svelte');
+const { syncWith, startSyncHost, sync, firstSync, newerVersion, versionState, newestElsewhere, olderElsewhere, focusSync, catchUp } = await import('$lib/syncRun.svelte');
 const { setMode, setStyle, startTicker, toggle } = await import('$lib/timer.svelte');
 
 const habit = (id: string, extra: Partial<Habit> = {}): Habit =>
@@ -61,10 +80,40 @@ const pcState = (over: Partial<AppState>) => JSON.stringify(syncedPart({ ...sani
 
 beforeEach(() => {
   Object.assign(pc, { data: '', base: null, sent: [], finished: [], failSend: false, version: false, order: [], during: () => {}, handlers: {}, replies: [] });
+  Object.assign(away, { on: false, collect: [], published: [] });
   Object.assign(S, sanitize({}), { onboarded: true });
+  sync.busy = '';
 });
 
 afterEach(() => vi.useRealTimers());
+
+describe('away folder', () => {
+  it('publishes this device when the folder is on but collect finds no peers', async () => {
+    away.on = true;
+    await focusSync.awayFolderTick();
+    expect(away.published).toHaveLength(1);
+    expect(JSON.parse(away.published[0]).habits).toEqual([]);
+  });
+
+  it('still runs the away tick on catch-up when no background job is waiting', async () => {
+    away.on = true;
+    await catchUp();
+    expect(away.published).toHaveLength(1);
+  });
+
+  it('schedules away publish after this device answers a sync', async () => {
+    vi.useFakeTimers();
+    away.on = true;
+    await startSyncHost();
+    S.habits = [habit('mine')];
+    await pc.handlers.begin({ id: 'ph1' });
+    await pc.handlers.merged({ id: 'ph1', data: pcState({ habits: [habit('mine'), habit('theirs')] }) });
+    await pc.handlers.done({ id: 'ph1', ok: true, files: 0 });
+    sync.busy = '';
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(away.published.length).toBeGreaterThanOrEqual(1);
+  });
+});
 
 describe('answering a sync from another device', () => {
   it('keeps a change made here while the other device was merging', async () => {
