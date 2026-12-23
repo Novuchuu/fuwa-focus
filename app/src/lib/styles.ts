@@ -14,13 +14,13 @@ export const STYLES: { id: Style; name: string; about: string; hint: string }[] 
   {
     id: 'pomodoro',
     name: 'Pomodoro',
-    about: 'Focus, short break, repeat — a longer break every fourth round. Breaks start on their own.',
+    about: 'Focus, short break, repeat. A longer break every fourth round. Breaks start on their own.',
     hint: ''
   },
   {
     id: 'habit',
     name: 'Habit length',
-    about: 'Each session lasts as long as the habit asks. Set minutes under Habits → Edit.',
+    about: 'Each session lasts as long as the habit asks. Set minutes under Habits, Edit.',
     hint: ''
   }
 ];

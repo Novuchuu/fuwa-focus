@@ -32,12 +32,12 @@
   const habitHint = $derived.by(() => {
     void calendar.day;
     const h = S.habits.find((x) => x.id === S.link);
-    if (!h) return 'Pick a habit and the timer uses its minutes. Until then, ' + S.plain + ' min.';
-    if (h.mins <= 0) return '"' + h.name + '" has no minutes yet — ' + S.plain + ' min for now. Add minutes under Habits → Edit.';
+    if (!h) return 'Pick a habit and the timer uses its minutes. Until then it uses ' + S.plain + ' min.';
+    if (h.mins <= 0) return '"' + h.name + '" has no minutes yet. ' + S.plain + ' min for now. Add minutes under Habits, Edit.';
     const left = h.mins - minutesOn(h, calendar.day);
     return left > 0
       ? '"' + h.name + '": ' + h.mins + ' min a day. ' + (left === h.mins ? 'One session covers it.' : left + ' min left today.')
-      : '"' + h.name + '" is done for today — bonus ' + h.mins + ' min.';
+      : '"' + h.name + '" is done for today. This one is a bonus ' + h.mins + ' min.';
   });
   /* The line above the style's controls; a style with nothing to say shows none. */
   const styleHint = $derived(S.style === 'habit' ? habitHint : (STYLES.find((x) => x.id === S.style)?.hint ?? ''));
@@ -167,7 +167,7 @@
       <div class="styleBox">
         {#if styleHint}<p class="sub">{styleHint}</p>{/if}
         {#if S.style === 'timer' && T.up && T.mode === 'focus'}
-          <p class="upNow"><span aria-hidden="true">↑</span> Counting up — tap Finish when you're done.</p>
+          <p class="upNow"><span aria-hidden="true">↑</span> Counting up. Tap Finish when you're done.</p>
         {:else if S.style === 'timer'}
           <DurationRibbon value={S.plain} disabled={underWay} onpick={setPlain} />
         {/if}
