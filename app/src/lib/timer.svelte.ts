@@ -101,7 +101,7 @@ widgetHooks.timer = () => {
 
 /** Keep the saved copy in step, so the session survives the app being closed. */
 function persist(): void {
-  S.run = { mode: T.mode, left: Math.round(remaining()), endAt, running: T.running, up: T.up };
+  S.run = { mode: T.mode, left: Math.round(remaining()), endAt, running: T.running, up: T.up, began: T.began };
   save();
   pushLive(liveTimer());
   /* The screen stays on while the clock runs, and may sleep again once it's paused or done. */
@@ -350,7 +350,10 @@ export function restoreRun(): void {
   T.left = Math.min(S.run.left, total());
   T.running = S.run.running;
   endAt = S.run.running ? S.run.endAt : null;
-  T.began = endAt !== null || (S.run.mode === 'focus' && S.run.left < total());
+  T.began =
+    typeof S.run.began === 'boolean'
+      ? S.run.began
+      : endAt !== null || (S.run.mode === 'focus' && S.run.left < total());
 }
 
 /** Starts the clock ticking, first putting it back where it was saved (the page has done that already, so it passes false). */

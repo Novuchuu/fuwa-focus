@@ -554,7 +554,14 @@ export function sanitize(input: unknown): AppState {
     track: bool(raw.track, false),
     releaseUpdates: bool(raw.releaseUpdates, false),
     apps: appLog(raw.apps),
-    run: { mode: runMode, left: int(run.left, 0, 180 * 60, durOf(runMode, 180) * 60), endAt, running: bool(run.running, false) && endAt !== null, up: bool(run.up, false) },
+    run: {
+      mode: runMode,
+      left: int(run.left, 0, 180 * 60, durOf(runMode, 180) * 60),
+      endAt,
+      running: bool(run.running, false) && endAt !== null,
+      up: bool(run.up, false),
+      ...(typeof run.began === 'boolean' ? { began: bool(run.began, false) } : {})
+    },
     trash,
     moved,
     apart: cleanApart(raw.apart),
