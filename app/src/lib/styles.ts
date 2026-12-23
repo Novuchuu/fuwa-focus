@@ -8,19 +8,19 @@ export const STYLES: { id: Style; name: string; about: string; hint: string }[] 
   {
     id: 'timer',
     name: 'Timer',
-    about: 'Pick a length and go, or count up with no end. Nothing starts by itself; take a break when you want one.',
+    about: 'Pick a length, or count up with no end. Breaks only when you ask.',
     hint: ''
   },
   {
     id: 'pomodoro',
     name: 'Pomodoro',
-    about: 'Short sprints with the breaks built in: focus, a short break, and a longer break after every fourth session. The break starts by itself.',
+    about: 'Focus, short break, repeat. A longer break every fourth round. Breaks start on their own.',
     hint: ''
   },
   {
     id: 'habit',
     name: 'Habit length',
-    about: 'The timer runs for the minutes your habit asks for, so one sitting ticks it off. Give a habit minutes under Habits, Edit.',
+    about: 'Each session lasts as long as the habit asks. Set minutes under Habits, Edit.',
     hint: ''
   }
 ];

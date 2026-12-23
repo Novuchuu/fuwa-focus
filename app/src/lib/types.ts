@@ -189,7 +189,7 @@ export interface AppState {
    * endAt is the clock time (ms) the running stretch finishes, or null while paused.
    */
   /** `up`: the session counts up (simple timer's Count up). */
-  run: { mode: Mode; left: number; endAt: number | null; running: boolean; up?: boolean };
+  run: { mode: Mode; left: number; endAt: number | null; running: boolean; up?: boolean; began?: boolean };
   /** Habits merged into another one, by the merged habit's id (habitMerge.ts). Kept so a sync can finish the merge on every device. */
   moved: Record<string, Moved>;
   /** Pairs of same-named habits the person chose to keep separate ("idA|idB", sorted), with when. */

@@ -228,7 +228,7 @@
       </select>
     </label>
     <p class="sub">{STYLES.find((x) => x.id === S.style)?.about}</p>
-    {#if midSession}<p class="sub msg">Finish or reset the session on the Timer screen to change this.</p>{/if}
+    {#if midSession}<p class="sub msg">Finish or reset on the Timer screen first.</p>{/if}
     {#if S.style !== 'pomodoro'}
       <label class="f inline" for="breakMin">Breaks last
         <input type="number" id="breakMin" min="1" max="60" inputmode="numeric" bind:value={S.breakMin} onchange={() => { S.breakMin = Math.max(1, Math.min(60, Math.round(S.breakMin) || 5)); save(); }} /> min
@@ -266,7 +266,7 @@
       <h3>Music</h3>
       <label class="c" for="music"><input type="checkbox" id="music" bind:checked={S.music} onchange={changeMusic} /> Show music controls when something is playing</label>
       {#if phoneShell}
-        <p class="sub">On this phone the title comes from notification access. Fuwa Focus reads the song, the artist, and the play buttons. It does not keep your other notifications, and nothing leaves the phone.</p>
+        <p class="sub">Uses notification access for the song title and play controls only. Other alerts stay on your phone.</p>
         {#if S.music && mediaAccess === false}
           {#if mediaExplain}
             <p class="sub">Android opens its own settings next. You can say no. The timer still works, and the music strip stays hidden.</p>

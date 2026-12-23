@@ -207,7 +207,7 @@
             </div>
           {:else if showEmpty}
             <div class="syncCard empty">
-              <p>No Fuwa Focus device found yet. Both devices need the same Wi‑Fi, with Fuwa Focus open on the other one.</p>
+              <p>No Fuwa Focus device found yet. Both devices need the same Wi-Fi, with Fuwa Focus open on the other one.</p>
               <div class="syncRow">
                 <button type="button" class="btn" onclick={retryFind}>Retry</button>
                 <button type="button" class="btn quiet" onclick={() => (first = 'welcome')}>Back</button>

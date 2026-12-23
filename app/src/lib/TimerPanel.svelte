@@ -2,7 +2,7 @@
   import TimerPicker from './TimerPicker.svelte';
   import { dev } from '$app/environment';
   import { S } from './store.svelte';
-  import { T, toggle, reset, skip, untilLongBreak, setFast, pickRhythm, pickTimer, addTimer, deleteTimer, saveRecall, total, shown, countsUp, finishNow, startBreak, setPlain, startCountUp } from './timer.svelte';
+  import { T, toggle, reset, skip, untilLongBreak, setFast, pickRhythm, pickTimer, addTimer, deleteTimer, saveRecall, total, shown, countsUp, finishNow, startBreak, setPlain, startCountUp, toggleActionLabel } from './timer.svelte';
   import { STYLES } from './styles';
   import { minutesOn } from './habits';
   import { clock as calendar } from './clock.svelte';
@@ -32,11 +32,11 @@
   const habitHint = $derived.by(() => {
     void calendar.day;
     const h = S.habits.find((x) => x.id === S.link);
-    if (!h) return 'Pick a habit above and the timer takes its minutes. Until then it uses your timer length, ' + S.plain + ' min.';
-    if (h.mins <= 0) return '"' + h.name + '" has no minutes set, so this uses your timer length, ' + S.plain + ' min. Add minutes under Habits, Edit.';
+    if (!h) return 'Pick a habit and the timer uses its minutes. Until then it uses ' + S.plain + ' min.';
+    if (h.mins <= 0) return '"' + h.name + '" has no minutes yet. ' + S.plain + ' min for now. Add minutes under Habits, Edit.';
     const left = h.mins - minutesOn(h, calendar.day);
     return left > 0
-      ? '"' + h.name + '" asks for ' + h.mins + ' min a day. ' + (left === h.mins ? 'One session covers it.' : left + ' min to go today.')
+      ? '"' + h.name + '": ' + h.mins + ' min a day. ' + (left === h.mins ? 'One session covers it.' : left + ' min left today.')
       : '"' + h.name + '" is done for today. This one is a bonus ' + h.mins + ' min.';
   });
   /* The line above the style's controls; a style with nothing to say shows none. */
@@ -150,7 +150,7 @@
     <form class="recall" onsubmit={submitRecall}>
       <div class="cheer">
         <img src={pose(activeLook(), 'cheer')} alt="" width="72" height="72" />
-        <span class="lead"><strong>Session complete!</strong> Anything to remember?</span>
+        <span class="lead"><strong>Nice session!</strong> Jot something down?</span>
       </div>
       <NoteComposer bind:text={recall} bind:media={recallMedia} label="Session note" compact onexpand={() => (recallFull = true)} />
       <div class="row">
@@ -167,7 +167,7 @@
       <div class="styleBox">
         {#if styleHint}<p class="sub">{styleHint}</p>{/if}
         {#if S.style === 'timer' && T.up && T.mode === 'focus'}
-          <p class="upNow"><span aria-hidden="true">↑</span> Counting up. Press Finish when you're done.</p>
+          <p class="upNow"><span aria-hidden="true">↑</span> Counting up. Tap Finish when you're done.</p>
         {:else if S.style === 'timer'}
           <DurationRibbon value={S.plain} disabled={underWay} onpick={setPlain} />
         {/if}
@@ -227,14 +227,14 @@
       <p class="sub today">Today: {log.min} min focused, {log.n} {log.n === 1 ? 'session' : 'sessions'}</p>
       {#if S.style === 'timer' && T.mode === 'focus' && !underWay}
         <!-- Simple timer, nothing under way: start the set length, or count up with no end. -->
-        <button class="btn go wide" onclick={toggle}>Start {S.plain} min</button>
+        <button class="btn go wide" onclick={toggle}>{toggleActionLabel(S.plain)}</button>
         <div class="row">
           <button class="btn up" type="button" onclick={startCountUp}>↑ Count up</button>
           <button class="btn" id="breakBtn" onclick={startBreak}>{T.offer ? 'Take a ' + T.offer + ' min break' : 'Take a break'}</button>
         </div>
       {:else}
       <div class="row">
-        <button class="btn go" onclick={toggle}>{T.running ? 'Pause' : T.left < total() ? 'Resume' : 'Start'}</button>
+        <button class="btn go" onclick={toggle}>{toggleActionLabel(S.plain)}</button>
         {#if pomodoro}
           <button class="btn" onclick={() => leave('reset')}>Reset</button>
           <button class="btn" onclick={() => leave('skip')}>{T.mode === 'focus' ? 'Skip to break' : 'Skip break'}</button>

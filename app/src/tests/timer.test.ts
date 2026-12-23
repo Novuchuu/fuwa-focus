@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { S } from '$lib/store.svelte';
 import { clock } from '$lib/clock.svelte';
-import { T, pickRhythm, reset, setMode, skip, startTicker, titleText, toggle, untilLongBreak, finishNow, focusLength, setStyle, shown, startBreak, saveRecall, startCountUp } from '$lib/timer.svelte';
+import { T, pickRhythm, reset, restoreRun, setMode, skip, startTicker, setPlain, titleText, toggle, toggleActionLabel, total, untilLongBreak, finishNow, focusLength, setStyle, shown, startBreak, saveRecall, startCountUp } from '$lib/timer.svelte';
 
 /*
  * The clock is an end time, so "the phone slept for N minutes" is simulated by jumping the system clock and
@@ -192,6 +192,31 @@ describe('timer', () => {
     expect(S.log['2026-11-11']).toEqual({ min: 25, n: 1 });
     expect(T.mode).toBe('focus');
     expect(T.running).toBe(false);
+  });
+
+  it('restores an idle saved run as idle when began is false', () => {
+    setStyle('timer');
+    S.run = { mode: 'focus', left: 25 * 60, endAt: null, running: false, began: false };
+    setPlain(45);
+    restoreRun();
+    expect(T.began).toBe(false);
+    expect(finishNow()).toBe(false);
+    expect(toggleActionLabel(S.plain)).toBe('Start 45 min');
+  });
+
+  it('restores a paused simple-timer session so the main control can say Resume', () => {
+    setStyle('timer');
+    toggle();
+    sleep(5);
+    toggle();
+    expect(T.running).toBe(false);
+    expect(T.began).toBe(true);
+    expect(T.left).toBeLessThan(total());
+    stop();
+    restoreRun();
+    expect(T.began).toBe(true);
+    expect(T.left).toBeLessThan(total());
+    expect(toggleActionLabel(S.plain)).toBe('Resume');
   });
 
   it('shows the time left in the window title while a session is under way', () => {
