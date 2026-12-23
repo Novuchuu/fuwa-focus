@@ -84,7 +84,7 @@
       save();
     }
   });
-  let syncServices = $state(false);
+  let syncServices = false;
   $effect(() => {
     if (!storage.ready || !S.onboarded || !ready || syncServices) return;
     syncServices = true;
