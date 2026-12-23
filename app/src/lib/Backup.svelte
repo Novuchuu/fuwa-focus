@@ -78,9 +78,9 @@
       restoreBackup(state);
       setMode('focus');
       const n = Object.keys(media).length ? await restoreMedia(media) : 0;
-      persist.mediaReady();
       msg = 'Restored.' + (n ? ' ' + n + (n === 1 ? ' picture or sound' : ' pictures and sounds') + ' came back too.' : '');
     } finally {
+      persist.mediaReady();
       persist.end();
       await saveNow(true);
     }
