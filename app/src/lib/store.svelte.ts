@@ -699,6 +699,19 @@ export const WIDGET_ROOM = 15 * 1024;
  */
 const SAVE_WAIT = 300;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let persistPaused = 0;
+
+/** Hold off debounced writes (backup restore with media, and similar). Always end with saveNow(). */
+export function pausePersist(): () => void {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  persistPaused++;
+  return () => {
+    persistPaused = Math.max(0, persistPaused - 1);
+  };
+}
 
 /*
  * Where the data lives. In the app (Android and desktop) it is a file in the app's own private folder.
@@ -833,7 +846,7 @@ function tidyNames(): void {
 }
 
 export function save(): void {
-  if (!storage.ready || !storage.mayPersist) return;
+  if (!storage.ready || !storage.mayPersist || persistPaused > 0) return;
   tidyNames();
   for (const f of changeHooks) f();
   if (saveTimer) clearTimeout(saveTimer);
@@ -845,6 +858,7 @@ export function save(): void {
 
 /** Write any change still waiting, now. Called when the app is hidden or closed, and before reading the saved copy. */
 export function flushSave(): void {
+  if (persistPaused > 0) return;
   if (!saveTimer) return;
   clearTimeout(saveTimer);
   saveTimer = null;

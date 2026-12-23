@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { S, exportBackup, parseBackup, restoreBackup, sanitize } from '$lib/store.svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { S, exportBackup, parseBackup, pausePersist, restoreBackup, sanitize } from '$lib/store.svelte';
 import { addAppTime, topApps } from '$lib/apps';
 
 describe('sanitize: saved data is treated as untrusted', () => {
@@ -68,6 +68,22 @@ describe('sanitize: saved data is treated as untrusted', () => {
 });
 
 describe('backup and restore', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('does not persist while media is still being restored', () => {
+    vi.useFakeTimers();
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    const end = pausePersist();
+    restoreBackup(sanitize({ habits: [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [] }] }));
+    vi.advanceTimersByTime(500);
+    expect(set).not.toHaveBeenCalled();
+    end();
+    vi.useRealTimers();
+    set.mockRestore();
+  });
+
   it('round-trips the data and leaves the live timer out', () => {
     S.habits = [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: { '2026-11-10': 1 }, min: {}, look: '', arch: 0, hide: 0, ch: [] }];
     S.petals = 77;
