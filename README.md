@@ -25,13 +25,15 @@ Under the hood, one tree in [`app/`](app/) ships as a **Tauri 2** desktop app an
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/habits-setup.png" alt="Onboarding: pick a habit, days per week, and session length"></td>
-<td width="50%"><img src="docs/images/onboarding-complete.png" alt="All set screen after choosing Reading"></td>
+<td width="50%"><img src="docs/images/timer-running.png" alt="Timer tab during an active Reading session, with Hana cheering you on"></td>
+<td width="50%"><img src="docs/images/habits.png" alt="Habits tab with sample tasks, weekly goals, and progress rings"></td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/images/timer-session.png" alt="Android home-screen widget during a focus session"></td>
+<td colspan="2"><img src="docs/images/timer-session.png" alt="Android home-screen widget while a focus session is running"></td>
 </tr>
 </table>
+
+<small>Screenshots use sample data from a browser dev build; your habits and companions will look like your own.</small>
 
 - **Timer** — Pomodoro, simple timers, flowtime-style counting, breaks, and chimes you can tame in Settings.
 - **Habits** — weekly goals, streak-friendly views, and “all together” summaries when you want the big picture.
