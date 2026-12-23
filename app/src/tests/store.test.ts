@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { S, exportBackup, parseBackup, pausePersist, restoreBackup, sanitize } from '$lib/store.svelte';
+import { S, exportBackup, parseBackup, pausePersist, restoreBackup, sanitize, saveNow } from '$lib/store.svelte';
 import { addAppTime, topApps } from '$lib/apps';
 
 describe('sanitize: saved data is treated as untrusted', () => {
@@ -81,6 +81,18 @@ describe('backup and restore', () => {
     expect(set).not.toHaveBeenCalled();
     end();
     vi.useRealTimers();
+    set.mockRestore();
+  });
+
+  it('saveNow waits until persist pause ends', async () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    const end = pausePersist();
+    restoreBackup(sanitize({ petals: 3 }));
+    await saveNow();
+    expect(set).not.toHaveBeenCalled();
+    end();
+    await saveNow();
+    expect(set).toHaveBeenCalled();
     set.mockRestore();
   });
 

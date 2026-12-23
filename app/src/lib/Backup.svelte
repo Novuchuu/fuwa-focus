@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { S, exportBackup, parseBackup, restoreBackup, pausePersist, saveNow } from './store.svelte';
+  import { S, exportBackup, parseBackup, restoreBackup, allowPersistFlush, pausePersist, saveNow } from './store.svelte';
   import { setMode } from './timer.svelte';
   import { copyText, fileWays, saveFile, sendFile, showSaved, onDesktopApp } from './native';
   import { packBackup, mediaSize, videoSize, readBackupFile, restoreMedia, sizeText, BACKUP_MEDIA_MAX } from './share';
@@ -78,6 +78,7 @@
       restoreBackup(state);
       setMode('focus');
       const n = Object.keys(media).length ? await restoreMedia(media) : 0;
+      allowPersistFlush();
       msg = 'Restored.' + (n ? ' ' + n + (n === 1 ? ' picture or sound' : ' pictures and sounds') + ' came back too.' : '');
     } finally {
       endPersist();
