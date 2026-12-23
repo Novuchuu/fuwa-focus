@@ -700,36 +700,34 @@ export const WIDGET_ROOM = 15 * 1024;
 const SAVE_WAIT = 300;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let persistPaused = 0;
-let persistHoldFlush = false;
+let persistMediaHold = 0;
 let pendingFlush = false;
 
-/** Hold off disk writes until backup media is restored. Call allowPersistFlush() after media, then end with saveNow(). */
-export function pausePersist(): () => void {
+function tryPendingFlush(): void {
+  if (pendingFlush && persistMediaHold === 0) {
+    pendingFlush = false;
+    void saveNow();
+  }
+}
+
+/** Hold off disk writes until backup media is restored. Call mediaReady() after media, then end() and saveNow(true). */
+export function pausePersist(): { end: () => void; mediaReady: () => void } {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
   persistPaused++;
-  persistHoldFlush = true;
-  return () => {
-    persistPaused = Math.max(0, persistPaused - 1);
-    if (persistPaused === 0) {
-      persistHoldFlush = false;
-      if (pendingFlush) {
-        pendingFlush = false;
-        void saveNow();
-      }
+  persistMediaHold++;
+  return {
+    mediaReady: () => {
+      persistMediaHold = Math.max(0, persistMediaHold - 1);
+      tryPendingFlush();
+    },
+    end: () => {
+      persistPaused = Math.max(0, persistPaused - 1);
+      tryPendingFlush();
     }
   };
-}
-
-/** Media from a paused restore is on disk: allow hide/close and edits to persist before the pause ends. */
-export function allowPersistFlush(): void {
-  persistHoldFlush = false;
-  if (pendingFlush) {
-    pendingFlush = false;
-    void saveNow();
-  }
 }
 
 /*
@@ -865,10 +863,10 @@ function tidyNames(): void {
 }
 
 function persistBlocked(): boolean {
-  return persistPaused > 0 && persistHoldFlush;
+  return persistMediaHold > 0;
 }
 
-function beforeWrite(): void {
+function beforeSave(): void {
   if (!storage.ready || !storage.mayPersist) return;
   tidyNames();
   for (const f of changeHooks) f();
@@ -878,7 +876,7 @@ function beforeWrite(): void {
 
 export function save(): void {
   if (!storage.ready || !storage.mayPersist || persistBlocked()) return;
-  beforeWrite();
+  beforeSave();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, SAVE_WAIT);
 }
@@ -900,13 +898,18 @@ export function flushSave(): void {
 }
 
 /** Write everything now and wait until it's saved (sync needs both devices to have saved before moving on). */
-export async function saveNow(): Promise<boolean> {
-  if (persistBlocked()) return storage.ready && !storage.failed;
+export async function saveNow(afterRestore = false): Promise<boolean> {
+  if (persistBlocked()) return false;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   pendingFlush = false;
-  beforeWrite();
+  if (afterRestore && storage.ready && storage.mayPersist) {
+    tidyNames();
+    for (const f of changeHooks) f();
+    pushBackup(() => ({ day: today(), data: exportBackup() }));
+  }
   write();
+  pushWidget(widgetSummary);
   await queue;
   return storage.ready && !storage.failed;
 }

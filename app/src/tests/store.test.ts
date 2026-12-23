@@ -75,24 +75,40 @@ describe('backup and restore', () => {
   it('does not persist while media is still being restored', () => {
     vi.useFakeTimers();
     const set = vi.spyOn(Storage.prototype, 'setItem');
-    const end = pausePersist();
+    const { end, mediaReady } = pausePersist();
     restoreBackup(sanitize({ habits: [{ id: 'h1', name: 'Read', color: 'sage', goal: 3, mins: 0, days: {}, min: {}, look: '', arch: 0, hide: 0, ch: [] }] }));
     vi.advanceTimersByTime(500);
     expect(set).not.toHaveBeenCalled();
+    mediaReady();
     end();
     vi.useRealTimers();
     set.mockRestore();
   });
 
-  it('saveNow waits until persist pause ends', async () => {
+  it('saveNow waits until the media hold ends', async () => {
     const set = vi.spyOn(Storage.prototype, 'setItem');
-    const end = pausePersist();
+    const { end, mediaReady } = pausePersist();
     restoreBackup(sanitize({ petals: 3 }));
-    await saveNow();
+    expect(await saveNow()).toBe(false);
     expect(set).not.toHaveBeenCalled();
-    end();
+    mediaReady();
     await saveNow();
     expect(set).toHaveBeenCalled();
+    set.mockRestore();
+    end();
+  });
+
+  it('overlapping restore media holds stack', async () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    const a = pausePersist();
+    const b = pausePersist();
+    a.mediaReady();
+    expect(await saveNow()).toBe(false);
+    b.mediaReady();
+    await saveNow();
+    expect(set).toHaveBeenCalled();
+    a.end();
+    b.end();
     set.mockRestore();
   });
 
